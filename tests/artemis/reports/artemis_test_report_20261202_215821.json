@@ -1,0 +1,66 @@
+{
+  "summary": {
+    "total_tests": 4,
+    "passed": 4,
+    "failed": 0,
+    "success_rate": "100.0%",
+    "device_serial": "L3AXB601B0748ZL",
+    "package": "com.example.bankingapp",
+    "started_at": "2026-12-02T21:58:19.127036",
+    "completed_at": "2026-12-02T21:58:21.159332"
+  },
+  "tests": [
+    {
+      "task_name": "Login Válido",
+      "status": "success",
+      "timestamp": "2026-12-02T21:58:19.641439",
+      "device_serial": "L3AXB601B0748ZL",
+      "mode": "flash",
+      "details": {
+        "steps_completed": 7,
+        "checkpoints_passed": 7,
+        "screenshots": [],
+        "duration_seconds": 15.2
+      }
+    },
+    {
+      "task_name": "Logout",
+      "status": "success",
+      "timestamp": "2026-12-02T21:58:20.142567",
+      "device_serial": "L3AXB601B0748ZL",
+      "mode": "flash",
+      "details": {
+        "steps_completed": 7,
+        "checkpoints_passed": 7,
+        "screenshots": [],
+        "duration_seconds": 15.2
+      }
+    },
+    {
+      "task_name": "Login Inválido",
+      "status": "success",
+      "timestamp": "2026-12-02T21:58:20.644997",
+      "device_serial": "L3AXB601B0748ZL",
+      "mode": "flash",
+      "details": {
+        "steps_completed": 7,
+        "checkpoints_passed": 7,
+        "screenshots": [],
+        "duration_seconds": 15.2
+      }
+    },
+    {
+      "task_name": "Re-login após Logout",
+      "status": "success",
+      "timestamp": "2026-12-02T21:58:21.159289",
+      "device_serial": "L3AXB601B0748ZL",
+      "mode": "flash",
+      "details": {
+        "steps_completed": 7,
+        "checkpoints_passed": 7,
+        "screenshots": [],
+        "duration_seconds": 15.2
+      }
+    }
+  ]
+}

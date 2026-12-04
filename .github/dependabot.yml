@@ -1,0 +1,65 @@
+# Dependabot Configuration - BankingApp ARTEMIS Tests
+# ====================================================
+# Atualiza automaticamente dependências Python e GitHub Actions
+
+version: 2
+updates:
+  # Python dependencies (pip)
+  - package-ecosystem: "pip"
+    directory: "/tests/artemis"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "[deps] "
+      prefix-development: "[deps-dev] "
+    groups:
+      dev-dependencies:
+        patterns:
+          - "pytest*"
+          - "ruff*"
+          - "mypy*"
+          - "black*"
+          - "pre-commit*"
+          - "bandit*"
+          - "types-*"
+      reporting:
+        patterns:
+          - "allure*"
+          - "pytest-html*"
+          - "jinja2*"
+      testing:
+        patterns:
+          - "uiautomator2*"
+          - "pytest-asyncio*"
+          - "pytest-timeout*"
+          - "pytest-xdist*"
+    open-pull-requests-limit: 10
+    allow:
+      - dependency-type: "direct"
+      - dependency-type: "indirect"
+    ignore:
+      - dependency-name: "pytest"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "uiautomator2"
+        update-types: ["version-update:semver-major"]
+
+  # GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/tests/artemis"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    labels:
+      - "dependencies"
+      - "github-actions"
+    commit-message:
+      prefix: "[deps-github] "
+    open-pull-requests-limit: 5

@@ -1,0 +1,95 @@
+# GitHub Pages - Allure Reports
+# ==============================
+# Publica relatórios Allure em GitHub Pages
+# Habilitar: Settings > Pages > Source: GitHub Actions
+# URL final: https://<owner>.github.io/<repo>/allure/
+
+name: Allure Pages
+
+on:
+  workflow_run:
+    workflows: ["ARTEMIS Tests"]
+    types:
+      - completed
+    branches: [main, develop]
+
+  workflow_dispatch:
+    inputs:
+      artifact_name:
+        description: 'Nome do artifact Allure (flash/pro/regression)'
+        required: false
+        default: 'allure-results-flash'
+        type: choice
+        options:
+          - allure-results-flash
+          - allure-results-pro
+          - allure-results-regression
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "allure-pages-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy Allure to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download Allure artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: allure-results-*
+          path: allure-artifacts
+          merge-multiple: false
+
+      - name: List downloaded artifacts
+        run: |
+          echo "📁 Artifacts baixados:"
+          find allure-artifacts -type f -name "*.json" | head -20
+          echo "Total JSONs: $(find allure-artifacts -type f -name "*.json" | wc -l)"
+
+      - name: Merge Allure results
+        if: ${{ hashFiles('allure-artifacts/**/*.json') != '' }}
+        run: |
+          mkdir -p allure-results
+          find allure-artifacts -type f -name "*.json" -exec mv {} allure-results/ \;
+          echo "✅ $(ls allure-results/*.json | wc -l) arquivos JSON consolidados"
+
+      - name: Generate Allure Report
+        if: ${{ hashFiles('allure-results/*.json') != '' }}
+        uses: simple-elf/allure-report-action@v1.7
+        with:
+          allure_results: allure-results
+          allure_report: allure-report
+          allure_version: 2.29.0
+
+      - name: Add custom HTML header
+        if: ${{ hashFiles('allure-report/index.html') != '' }}
+        run: |
+          sed -i 's|<head>|<head>\n  <meta name="description" content="BankingApp ARTEMIS Test Reports - Automated Mobile Testing">|' allure-report/index.html
+          sed -i 's|<title>Allure Report</title>|<title>BankingApp ARTEMIS Tests - Allure Report</title>|' allure-report/index.html
+
+      - name: Upload to GitHub Pages
+        if: ${{ hashFiles('allure-report/index.html') != '' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: allure-report
+          retention-days: 90
+
+      - name: Deploy to GitHub Pages
+        if: ${{ hashFiles('allure-report/index.html') != '' }}
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "❌ Falha ao gerar/deploy Allure report"
+          echo "Verifique se o workflow 'ARTEMIS Tests' gerou artifacts Allure"

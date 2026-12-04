@@ -1,0 +1,183 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "banking-app-artemis-tests"
+version = "1.0.0"
+description = "Testes automatizados ARTEMIS para BankingApp - Mobile Android"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Proprietary"}
+authors = [
+    {name = "Equipe QA", email = "qa@example.com"}
+]
+keywords = ["android", "mobile", "testing", "artemis", "uiautomator2", "automation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Testing",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.21.0",
+    "pytest-timeout>=2.1.0",
+    "pytest-xdist>=3.3.0",
+    "pytest-html>=4.1.0",
+    "allure-pytest>=2.13.0",
+    "uiautomator2>=3.0.0",
+    "pyyaml>=6.0",
+    "jinja2>=3.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "black>=23.0.0",
+    "ruff>=0.1.0",
+    "mypy>=1.5.0",
+    "pre-commit>=3.5.0",
+]
+docs = [
+    "sphinx>=7.0.0",
+    "furo>=2023.0.0",
+]
+reporting = [
+    "allure-pytest>=2.13.0",
+    "pytest-html>=4.1.0",
+]
+
+[tool.pytest.ini_options]
+# Inherited from pytest.ini but can override here
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "-v",
+    "--tb=short",
+    "--strict-markers",
+    "--strict-config",
+    "--asyncio-mode=auto",
+    "-ra",
+    "--durations=10",
+]
+markers = [
+    "artemis: teste requer ARTEMIS MCP server",
+    "device: teste requer device físico conectado",
+    "slow: teste de execução longa (>30s)",
+    "regression: teste de regressão completa",
+    "smoke: teste rápido de fumaça (<10s)",
+    "flash: ARTEMIS Flash mode (reativo, rápido)",
+    "pro: ARTEMIS Pro mode (planejado, checkpoints)",
+    "ui: teste UIAutomator2 direto (Screen Objects)",
+    "integration: teste integrando Screen Objects + ARTEMIS",
+]
+timeout = 120
+timeout_method = "thread"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::PendingDeprecationWarning",
+    "ignore:.*asyncio.*:DeprecationWarning",
+]
+
+[tool.pytest-xdist]
+# Parallel execution config
+# Workers: auto-detect or specify
+# Usage: pytest -n auto
+# Note: ARTEMIS tests need device mutex, so parallel by device only
+
+[tool.coverage.run]
+source = ["."]
+omit = [
+    "*/__pycache__/*",
+    "*/tests/*",
+    "*/.venv/*",
+    "*/venv/*",
+    "*/env/*",
+]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]
+show_missing = true
+precision = 2
+
+[tool.black]
+line-length = 100
+target-version = ['py310', 'py311', 'py312']
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  # directories
+  \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | venv
+  | env
+  | build
+  | dist
+)/
+'''
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+    "T20", # flake8-print (print in tests OK)
+]
+ignore = [
+    "E501",  # line too long (handled by black)
+    "T201",  # print in tests is OK
+    "T203",  # pyplot in tests is OK
+]
+# per-file-ignores moved to separate section if needed
+# per-file-ignores = { "tests/**/*.py" = ["T201", "T203", "S101"] }
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = true
+
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = false
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+strict_optional = true
+ignore_missing_imports = true
+exclude = [
+    "(__pycache__|\\.venv|venv|env)/",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["*"]
+exclude = ["tests*", "docs*", "examples*"]
+
+[tool.setuptools.package-dir]
+"" = "."

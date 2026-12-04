@@ -1,0 +1,62 @@
+# Codecov Configuration - BankingApp ARTEMIS Tests
+# ================================================
+# Configuração para codecov.io
+
+codecov:
+  require_ci_to_pass: true
+  notify:
+    wait_for_ci: true
+  bot: "@codecov-bot"
+
+coverage:
+  precision: 2
+  round: down
+  range: "70...100"
+  status:
+    project:
+      default:
+        target: 80%
+        threshold: 5%
+        flags:
+          - unittests
+    patch:
+      default:
+        target: 80%
+        threshold: 5%
+    changes: false
+
+comment:
+  layout: "header, diff, flags, files"
+  behavior: default
+  require_changes: false
+  require_base: false
+  require_head: true
+
+flags:
+  unittests:
+    paths:
+      - tests/
+    carryforward: true
+
+ignore:
+  - "tests/artemis/conftest.py"
+  - "tests/artemis/fixtures/"
+  - "tests/artemis/core/"
+  - "tests/artemis/reporting/"
+  - "tests/artemis/config/"
+  - "tests/artemis/screens/"
+  - "tests/artemis/tasks/"
+  - "tests/artemis/utils/"
+  - "**/__pycache__/**"
+  - "**/.pytest_cache/**"
+  - "**/reports/**"
+  - "**/screenshots/**"
+  - "**/traces/**"
+  - "**/logs/**"
+
+parsers:
+  pytest:
+    enabled: true
+
+github_checks:
+  annotations: true

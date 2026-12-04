@@ -1,0 +1,492 @@
+# GitHub Actions - BankingApp ARTEMIS Tests
+# ================================================================
+# CI/CD pipeline para testes ARTEMIS
+# Requer: Self-hosted runner com device Android conectado via USB
+#         OU device farm (ex: Firebase Test Lab, AWS Device Farm)
+#
+# Triggers: push, pull_request, schedule (nightly), workflow_dispatch
+#
+# Secrets necessários:
+#   ARTEMIS_DEVICE_SERIAL    - Serial do device
+#   ARTEMIS_MCP_URL          - URL do servidor MCP ARTEMIS (ex: http://host:8080)
+#   ARTEMIS_API_KEY          - API key se necessário
+#   SLACK_WEBHOOK_URL        - Para notificações (opcional)
+
+name: ARTEMIS Tests
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'tests/artemis/**'
+      - '.github/workflows/test.yml'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'tests/artemis/**'
+  schedule:
+    # Executa toda noite às 02:00 UTC para detectar regressões
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      artemis_mode:
+        description: 'Modo ARTEMIS'
+        required: true
+        default: 'pro'
+        type: choice
+        options:
+          - flash
+          - pro
+      verification_level:
+        description: 'Nível de verificação (Pro)'
+        required: true
+        default: 'checkpoints'
+        type: choice
+        options:
+          - off
+          - final
+          - checkpoints
+          - strict
+      device_serial:
+        description: 'Serial do device (override)'
+        required: false
+        type: string
+      test_filter:
+        description: 'Filtro de testes (pytest -k)'
+        required: false
+        type: string
+
+# =========================================================================
+# VARIÁVEIS GLOBAIS
+# =========================================================================
+env:
+  PYTHON_VERSION: '3.11'
+  ARTEMIS_MODE: ${{ github.event.inputs.artemis_mode || 'pro' }}
+  ARTEMIS_VERIFICATION: ${{ github.event.inputs.verification_level || 'checkpoints' }}
+  DEVICE_SERIAL: ${{ github.event.inputs.device_serial || secrets.ARTEMIS_DEVICE_SERIAL || 'L3AXB601B0748ZL' }}
+  REPORT_DIR: reports
+  ARTEMIS_HOST: ${{ secrets.ARTEMIS_MCP_HOST || 'localhost' }}
+  ARTEMIS_PORT: ${{ secrets.ARTEMIS_MCP_PORT || '8080' }}
+
+# =========================================================================
+# JOBS
+# =========================================================================
+jobs:
+  # -------------------------------------------------------------------------
+  # LINT & TYPECHECK (rápido, sem device)
+  # -------------------------------------------------------------------------
+  lint-and-typecheck:
+    name: Lint & Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Instala dependências
+        run: |
+          cd tests/artemis
+          pip install -e .[dev] --quiet
+
+      - name: Executa Ruff (lint)
+        run: |
+          cd tests/artemis
+          ruff check . --output-format=github
+
+      - name: Verifica formatação (Ruff)
+        run: |
+          cd tests/artemis
+          ruff format --check .
+
+      - name: Executa MyPy (typecheck)
+        run: |
+          cd tests/artemis
+          mypy . --ignore-missing-imports
+
+  # -------------------------------------------------------------------------
+  # TESTES ARTEMIS FLASH (rápido, reativo)
+  # -------------------------------------------------------------------------
+  test-flash:
+    name: Test Flash (ARTEMIS)
+    runs-on: [self-hosted, android, artemis]
+    timeout-minutes: 30
+    needs: lint-and-typecheck
+    if: ${{ github.event_name != 'schedule' || github.repository == 'owner/repo' }}
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Verifica device conectado
+        run: |
+          echo "🔍 Verificando device ${{ env.DEVICE_SERIAL }}..."
+          adb devices -l
+          if ! adb devices | grep -q "${{ env.DEVICE_SERIAL }}"; then
+            echo "❌ Device não encontrado!"
+            exit 1
+          fi
+          echo "✅ Device conectado"
+
+      - name: Verifica app instalado
+        run: |
+          adb -s ${{ env.DEVICE_SERIAL }} shell pm list packages com.example.bankingapp
+
+      - name: Instala dependências
+        run: |
+          cd tests/artemis
+          pip install -e . --quiet
+
+      - name: Executa testes Flash
+        run: |
+          cd tests/artemis
+          python -m pytest \
+            -v --tb=short --strict-markers \
+            -m "flash or (artemis and not pro)" \
+            --device-serial=${{ env.DEVICE_SERIAL }} \
+            --artemis-mode=flash \
+            --report-dir=${{ env.REPORT_DIR }} \
+            --alluredir=${{ env.REPORT_DIR }}/allure \
+            --html=${{ env.REPORT_DIR }}/report.html \
+            --self-contained-html \
+            --junitxml=${{ env.REPORT_DIR }}/junit-flash.xml \
+            ${{ github.event.inputs.test_filter && format('-k "{0}"', github.event.inputs.test_filter) || '' }}
+
+      - name: Upload relatório HTML (Flash)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: html-report-flash
+          path: tests/artemis/reports/report.html
+          retention-days: 30
+
+      - name: Upload resultados Allure (Flash)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-flash
+          path: tests/artemis/reports/allure
+          retention-days: 30
+
+      - name: Upload JUnit XML (Flash)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-flash
+          path: tests/artemis/reports/junit-flash.xml
+          retention-days: 30
+
+      - name: Upload screenshots (Flash)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-flash
+          path: tests/artemis/reports/screenshots
+          retention-days: 7
+
+  # -------------------------------------------------------------------------
+  # TESTES ARTEMIS PRO (planejado, checkpoints)
+  # -------------------------------------------------------------------------
+  test-pro:
+    name: Test Pro (ARTEMIS)
+    runs-on: [self-hosted, android, artemis]
+    timeout-minutes: 60
+    needs: lint-and-typecheck
+    if: ${{ github.event_name != 'schedule' || github.repository == 'owner/repo' }}
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Verifica device conectado
+        run: |
+          echo "🔍 Verificando device ${{ env.DEVICE_SERIAL }}..."
+          adb devices -l
+          if ! adb devices | grep -q "${{ env.DEVICE_SERIAL }}"; then
+            echo "❌ Device não encontrado!"
+            exit 1
+          fi
+          echo "✅ Device conectado"
+
+      - name: Verifica app instalado
+        run: |
+          adb -s ${{ env.DEVICE_SERIAL }} shell pm list packages com.example.bankingapp
+
+      - name: Instala dependências
+        run: |
+          cd tests/artemis
+          pip install -e . --quiet
+
+      - name: Executa testes Pro
+        run: |
+          cd tests/artemis
+          python -m pytest \
+            -v --tb=short --strict-markers \
+            -m "pro" \
+            --device-serial=${{ env.DEVICE_SERIAL }} \
+            --artemis-mode=pro \
+            --verification-level=${{ env.ARTEMIS_VERIFICATION }} \
+            --report-dir=${{ env.REPORT_DIR }} \
+            --alluredir=${{ env.REPORT_DIR }}/allure \
+            --html=${{ env.REPORT_DIR }}/report.html \
+            --self-contained-html \
+            --junitxml=${{ env.REPORT_DIR }}/junit-pro.xml \
+            ${{ github.event.inputs.test_filter && format('-k "{0}"', github.event.inputs.test_filter) || '' }}
+
+      - name: Upload relatório HTML (Pro)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: html-report-pro
+          path: tests/artemis/reports/report.html
+          retention-days: 30
+
+      - name: Upload resultados Allure (Pro)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-pro
+          path: tests/artemis/reports/allure
+          retention-days: 30
+
+      - name: Upload JUnit XML (Pro)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-pro
+          path: tests/artemis/reports/junit-pro.xml
+          retention-days: 30
+
+      - name: Upload screenshots (Pro)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-pro
+          path: tests/artemis/reports/screenshots
+          retention-days: 7
+
+  # -------------------------------------------------------------------------
+  # TESTES UI (UIAutomator2 direto - Screen Objects)
+  # -------------------------------------------------------------------------
+  test-ui:
+    name: Test UI (Screen Objects)
+    runs-on: [self-hosted, android, artemis]
+    timeout-minutes: 30
+    needs: lint-and-typecheck
+    if: ${{ github.event_name != 'schedule' || github.repository == 'owner/repo' }}
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Verifica device conectado
+        run: |
+          echo "🔍 Verificando device ${{ env.DEVICE_SERIAL }}..."
+          adb devices -l
+          if ! adb devices | grep -q "${{ env.DEVICE_SERIAL }}"; then
+            echo "❌ Device não encontrado!"
+            exit 1
+          fi
+          echo "✅ Device conectado"
+
+      - name: Instala dependências
+        run: |
+          cd tests/artemis
+          pip install -e . --quiet
+
+      - name: Executa testes UI
+        run: |
+          cd tests/artemis
+          python -m pytest \
+            -v --tb=short --strict-markers \
+            -m "ui" \
+            --device-serial=${{ env.DEVICE_SERIAL }} \
+            --report-dir=${{ env.REPORT_DIR }} \
+            --html=${{ env.REPORT_DIR }}/report-ui.html \
+            --self-contained-html \
+            --junitxml=${{ env.REPORT_DIR }}/junit-ui.xml
+
+      - name: Upload relatório HTML (UI)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: html-report-ui
+          path: tests/artemis/reports/report-ui.html
+          retention-days: 30
+
+      - name: Upload JUnit XML (UI)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-ui
+          path: tests/artemis/reports/junit-ui.xml
+          retention-days: 30
+
+  # -------------------------------------------------------------------------
+  # REGRESSÃO COMPLETA (Nightly/Scheduled)
+  # -------------------------------------------------------------------------
+  test-regression:
+    name: Test Regression (Nightly)
+    runs-on: [self-hosted, android, artemis]
+    timeout-minutes: 120
+    needs: lint-and-typecheck
+    if: github.event_name == 'schedule'
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Verifica device conectado
+        run: |
+          echo "🔍 Verificando device ${{ env.DEVICE_SERIAL }}..."
+          adb devices -l
+          if ! adb devices | grep -q "${{ env.DEVICE_SERIAL }}"; then
+            echo "❌ Device não encontrado!"
+            exit 1
+          fi
+          echo "✅ Device conectado"
+
+      - name: Instala dependências
+        run: |
+          cd tests/artemis
+          pip install -e . --quiet
+
+      - name: Executa suíte completa (Flash + Pro + UI)
+        run: |
+          cd tests/artemis
+          python -m pytest \
+            -v --tb=short --strict-markers \
+            -m "regression" \
+            --device-serial=${{ env.DEVICE_SERIAL }} \
+            --artemis-mode=pro \
+            --verification-level=checkpoints \
+            --report-dir=${{ env.REPORT_DIR }} \
+            --alluredir=${{ env.REPORT_DIR }}/allure \
+            --html=${{ env.REPORT_DIR }}/report.html \
+            --self-contained-html \
+            --junitxml=${{ env.REPORT_DIR }}/junit-regression.xml
+
+      - name: Upload relatório completo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-report
+          path: tests/artemis/reports/
+          retention-days: 90
+
+  # -------------------------------------------------------------------------
+  # CONSOLIDAÇÃO E NOTIFICAÇÃO
+  # -------------------------------------------------------------------------
+  notify:
+    name: Notify Results
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [test-flash, test-pro, test-ui]
+    if: always() && github.event_name != 'schedule'
+    steps:
+      - name: Baixa artefatos para sumário
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: junit-*
+          merge-multiple: false
+
+      - name: Gera sumário de testes
+        id: summary
+        run: |
+          echo "## 📊 Resumo dos Testes ARTEMIS" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Suite | Testes | Falhas | Tempo |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|--------|--------|-------|" >> $GITHUB_STEP_SUMMARY
+
+          for f in artifacts/junit-*/junit-*.xml; do
+            if [ -f "$f" ]; then
+              suite=$(basename "$f" .xml | sed 's/junit-//')
+              python3 -c "
+import xml.etree.ElementTree as ET
+import sys
+tree = ET.parse('$f')
+root = tree.getroot()
+tests = int(root.get('tests', 0))
+failures = int(root.get('failures', 0)) + int(root.get('errors', 0))
+time = float(root.get('time', 0))
+print(f'| {suite} | {tests} | {failures} | {time:.1f}s |')
+" >> $GITHUB_STEP_SUMMARY
+            fi
+          done
+
+      - name: Notifica Slack (se configurado)
+        if: env.SLACK_WEBHOOK_URL != ''
+        run: |
+          curl -X POST -H 'Content-type: application/json' \
+            --data "{\"text\":\"✅ ARTEMIS Tests concluídos - Ver summary no GitHub Actions\"}" \
+            ${{ secrets.SLACK_WEBHOOK_URL }}
+
+      - name: Comenta no PR (se PR)
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const summary = fs.readFileSync(process.env.GITHUB_STEP_SUMMARY, 'utf8');
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '## 📊 ARTEMIS Test Results\n\n' + summary
+            })
+
+# =========================================================================
+# NOTAS PARA CONFIGURAÇÃO
+# =========================================================================
+# 1. SELF-HOSTED RUNNER:
+#    - Instale: actions-runner em máquina com device Android via USB
+#    - Labels: self-hosted, android, artemis
+#    - Requisitos: Python 3.11+, ADB, UIAutomator2 server no device
+#
+# 2. DEVICE FARM (alternativa):
+#    - Firebase Test Lab: gcloud firebase test android run ...
+#    - AWS Device Farm: integração via AWS CLI
+#    - Substitua 'runs-on' e adicione steps de upload/apk install
+#
+# 3. SECRETS NECESSÁRIOS (Settings > Secrets > Actions):
+#    - ARTEMIS_DEVICE_SERIAL: serial do device (ex: L3AXB601B0748ZL)
+#    - ARTEMIS_MCP_HOST: host do servidor MCP (se remoto)
+#    - ARTEMIS_MCP_PORT: porta do servidor MCP
+#    - SLACK_WEBHOOK_URL: webhook para notificações (opcional)
+#
+# 4. ARTIFACTS:
+#    - Relatórios HTML: downloads como artifacts
+#    - Allure results: podem ser publicados em GitHub Pages
+#    - JUnit XML: integração com GitHub Checks
+#
+# 5. PERFORMANCE:
+#    - Flash: ~2-5 min
+#    - Pro: ~10-20 min
+#    - UI: ~5-10 min
+#    - Regression: ~30-60 min

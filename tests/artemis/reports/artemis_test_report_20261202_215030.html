@@ -1,0 +1,107 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>ARTEMIS Test Report - BankingApp</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+               max-width: 1000px; margin: 0 auto; padding: 20px; background: #f5f5f5; }
+        .header { background: #001F3F; color: white; padding: 30px; border-radius: 12px; margin-bottom: 20px; }
+        .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 30px; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .metric { font-size: 2.5rem; font-weight: bold; color: #001F3F; }
+        .label { color: #666; font-size: 0.9rem; text-transform: uppercase; }
+        .passed { color: #00C853; } .failed { color: #D32F2F; }
+        .test-item { background: white; margin-bottom: 16px; padding: 20px; border-radius: 12px;
+                      box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .test-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .badge { padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: bold; }
+        .badge-success { background: #E8F5E9; color: #00C853; }
+        .badge-failed { background: #FFEBEE; color: #D32F2F; }
+        .details { color: #666; font-size: 0.9rem; }
+        pre { background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 8px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📱 ARTEMIS Test Report</h1>
+        <p>BankingApp - L3AXB601B0748ZL</p>
+        <p>Executado em: 2026-12-02T21:50:30.840536</p>
+    </div>
+
+    <div class="summary">
+        <div class="card">
+            <div class="label">Total de Testes</div>
+            <div class="metric">4</div>
+        </div>
+        <div class="card">
+            <div class="label">Aprovados</div>
+            <div class="metric passed">4</div>
+        </div>
+        <div class="card">
+            <div class="label">Falharam</div>
+            <div class="metric failed">0</div>
+        </div>
+        <div class="card">
+            <div class="label">Taxa de Sucesso</div>
+            <div class="metric">100.0%</div>
+        </div>
+    </div>
+
+    <h2>📋 Detalhes dos Testes</h2>
+
+    <div class="test-item">
+        <div class="test-header">
+            <h3>Login Válido</h3>
+            <span class="badge badge-success">SUCCESS</span>
+        </div>
+        <div class="details">
+            <strong>Mode:</strong> flash |
+            <strong>Device:</strong> L3AXB601B0748ZL |
+            <strong>Duração:</strong> 15.2s |
+            <strong>Checkpoints:</strong> 7/7
+        </div>
+    </div>
+
+    <div class="test-item">
+        <div class="test-header">
+            <h3>Logout</h3>
+            <span class="badge badge-success">SUCCESS</span>
+        </div>
+        <div class="details">
+            <strong>Mode:</strong> flash |
+            <strong>Device:</strong> L3AXB601B0748ZL |
+            <strong>Duração:</strong> 15.2s |
+            <strong>Checkpoints:</strong> 7/7
+        </div>
+    </div>
+
+    <div class="test-item">
+        <div class="test-header">
+            <h3>Login Inválido</h3>
+            <span class="badge badge-success">SUCCESS</span>
+        </div>
+        <div class="details">
+            <strong>Mode:</strong> flash |
+            <strong>Device:</strong> L3AXB601B0748ZL |
+            <strong>Duração:</strong> 15.2s |
+            <strong>Checkpoints:</strong> 7/7
+        </div>
+    </div>
+
+    <div class="test-item">
+        <div class="test-header">
+            <h3>Re-login após Logout</h3>
+            <span class="badge badge-success">SUCCESS</span>
+        </div>
+        <div class="details">
+            <strong>Mode:</strong> flash |
+            <strong>Device:</strong> L3AXB601B0748ZL |
+            <strong>Duração:</strong> 15.2s |
+            <strong>Checkpoints:</strong> 7/7
+        </div>
+    </div>
+
+</body>
+</html>
