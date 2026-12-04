@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 
 import uiautomator2 as u2
 
+from config.settings import app
 from config.test_data import EXPECTED
 from screens.base_screen import (
     BaseScreen,
@@ -41,12 +42,13 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
     """Screen Object para tela Home/Dashboard do BankingApp"""
 
     def __init__(self, driver: u2.Device, config: ScreenConfig | None = None):
-        # Config específica da tela home
+        # Config específica da tela home - single activity app
+        # Não espera activity change (mesma activity), espera elementos-chave
         screen_config = config or ScreenConfig(
-            activity_name=".HomeActivity",
+            activity_name=app.home_activity,
             expected_orientation="landscape",
-            load_timeout=DefaultTimeouts.ACTIVITY_TRANSITION,
-            verify_on_load=True
+            load_timeout=DefaultTimeouts.ELEMENT_DEFAULT,
+            verify_on_load=False  # Não verifica activity, verifica elementos no assert_is_displayed
         )
         super().__init__(driver, screen_config)
 
@@ -78,57 +80,61 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
         self.click(self.locators.balance_toggle)
         return self
 
-    def tap_pix(self) -> HomeScreen:
-        """Clica no botão PIX (ação rápida) - permanece na home"""
-        self.click(self.locators.pix_button)
+    def _click_nav_with_fallback(self, resource_id: str, text_fallback: str) -> HomeScreen:
+        """Clica no item do bottom nav com fallback para texto se resource-id falhar"""
+        try:
+            self.click(resource_id)
+        except Exception:
+            # Fallback: tenta por texto
+            self.click(text_fallback)
         return self
 
-    def tap_transfer(self) -> HomeScreen:
-        """Clica no botão Transferência - permanece na home"""
-        self.click(self.locators.transfer_button)
-        return self
-
-    def tap_payments(self) -> HomeScreen:
-        """Clica no botão Pagamentos - permanece na home"""
-        self.click(self.locators.payments_button)
-        return self
-
-    def tap_investments(self) -> HomeScreen:
-        """Clica no botão Investimentos - permanece na home"""
-        self.click(self.locators.investments_button)
-        return self
-
-    def tap_nav_inicio(self) -> HomeScreen:
-        """Navega para aba Início (bottom nav)"""
-        self.tap_bottom_nav("inicio")
-        return self
-
-    def tap_nav_extrato(self) -> HomeScreen:
-        """Navega para aba Extrato (bottom nav)"""
-        self.tap_bottom_nav("extrato")
-        return self
+    def tap_nav_pix(self) -> HomeScreen:
+        """Navega para aba Pix (bottom nav)"""
+        return self._click_nav_with_fallback(
+            self.locators.nav_pix,
+            self.locators.nav_pix_by_text
+        )
 
     def tap_nav_cartoes(self) -> HomeScreen:
         """Navega para aba Cartões (bottom nav)"""
-        self.tap_bottom_nav("cartoes")
-        return self
+        return self._click_nav_with_fallback(
+            self.locators.nav_cartoes,
+            self.locators.nav_cartoes_by_text
+        )
 
-    def tap_nav_perfil(self) -> HomeScreen:
-        """Navega para aba Perfil (bottom nav)"""
-        self.tap_bottom_nav("perfil")
-        return self
+    def tap_nav_investir(self) -> HomeScreen:
+        """Navega para aba Investir (bottom nav)"""
+        return self._click_nav_with_fallback(
+            self.locators.nav_investir,
+            self.locators.nav_investir_by_text
+        )
+
+    def tap_nav_emprestimos(self) -> HomeScreen:
+        """Navega para aba Empréstimos (bottom nav)"""
+        return self._click_nav_with_fallback(
+            self.locators.nav_emprestimos,
+            self.locators.nav_emprestimos_by_text
+        )
+
+    def tap_nav_inicio(self) -> HomeScreen:
+        """Navega para aba Início (bottom nav)"""
+        return self._click_nav_with_fallback(
+            self.locators.nav_inicio,
+            self.locators.nav_inicio_by_text
+        )
 
     def tap_quick_action(self, action_name: str) -> HomeScreen:
-        """Clica em ação rápida por nome (pix, transfer, payments, investments)"""
+        """Clica em ação rápida por nome (usa bottom nav: pix, cartoes, investir, emprestimos)"""
         action_map = {
-            "pix": self.locators.pix_button,
-            "transfer": self.locators.transfer_button,
-            "payments": self.locators.payments_button,
-            "investments": self.locators.investments_button,
+            "pix": (self.locators.nav_pix, self.locators.nav_pix_by_text),
+            "cartoes": (self.locators.nav_cartoes, self.locators.nav_cartoes_by_text),
+            "investir": (self.locators.nav_investir, self.locators.nav_investir_by_text),
+            "emprestimos": (self.locators.nav_emprestimos, self.locators.nav_emprestimos_by_text),
         }
-        locator = action_map.get(action_name.lower())
-        if locator:
-            self.click(locator)
+        locators = action_map.get(action_name.lower())
+        if locators:
+            self._click_nav_with_fallback(locators[0], locators[1])
         else:
             raise ValueError(f"Ação rápida desconhecida: {action_name}. Disponíveis: {list(action_map.keys())}")
         return self
@@ -154,9 +160,20 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
         self.assert_element_present(self.locators.balance_toggle, timeout)
         self.assert_element_present(self.locators.logout_button, timeout)
         self.assert_element_present(self.locators.bottom_navigation, timeout)
-        # Verifica toolbar title
-        self.assert_toolbar_title(EXPECTED.home_title)
+        # Verifica toolbar title (logo "Banco Horizonte")
+        self.assert_toolbar_title("Banco Horizonte", timeout)
         return self
+
+    def assert_toolbar_title(self, expected_title: str, timeout: int | None = None) -> HomeScreen:
+        """Valida título do toolbar - tenta resource-id primeiro, fallback para texto"""
+        # Tenta resource-id (mais estável)
+        try:
+            self.assert_element_text(self.locators.toolbar_title, expected_title, timeout, exact=False)
+            return self
+        except AssertionError:
+            # Fallback: tenta por texto
+            self.assert_element_text(self.locators.toolbar_title_by_text, expected_title, timeout, exact=False)
+            return self
 
     def assert_balance_visible(self, expected_balance: str | None = None) -> HomeScreen:
         """Valida que saldo está visível e opcionalmente confere valor"""
@@ -169,14 +186,14 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
 
     def assert_balance_hidden(self) -> HomeScreen:
         """Valida que saldo está oculto (mostra •••• ou ***)"""
-        balance_text = self.driver(self.locators.balance_amount).get_text()
+        balance_text = self._make_selector(self.locators.balance_amount).get_text()
         assert any(char in balance_text for char in ["•", "*", "●"]), f"Saldo não oculto: '{balance_text}'"
         return self
 
     def assert_balance_toggle_works(self) -> HomeScreen:
         """Valida que toggle do saldo alterna entre visível/oculto"""
         # Estado inicial - assumir visível
-        initial_text = self.driver(self.locators.balance_amount).get_text()
+        initial_text = self._make_selector(self.locators.balance_amount).get_text()
 
         # Clica toggle
         self.tap_balance_toggle()
@@ -186,7 +203,7 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
         time.sleep(0.5)
 
         # Verifica que mudou
-        new_text = self.driver(self.locators.balance_amount).get_text()
+        new_text = self._make_selector(self.locators.balance_amount).get_text()
         assert new_text != initial_text, f"Toggle não alterou saldo: antes='{initial_text}', depois='{new_text}'"
 
         # Clica de volta
@@ -194,25 +211,26 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
         time.sleep(0.5)
 
         # Verifica retorno
-        final_text = self.driver(self.locators.balance_amount).get_text()
+        final_text = self._make_selector(self.locators.balance_amount).get_text()
         assert final_text == initial_text, f"Toggle não restaurou: esperado='{initial_text}', atual='{final_text}'"
         return self
 
     def assert_quick_actions_visible(self) -> HomeScreen:
-        """Valida que todas as ações rápidas estão visíveis"""
-        self.assert_element_present(self.locators.pix_button)
-        self.assert_element_present(self.locators.transfer_button)
-        self.assert_element_present(self.locators.payments_button)
-        self.assert_element_present(self.locators.investments_button)
+        """Valida que ações rápidas principais estão visíveis (bottom nav: Início, Pix, Cartões, Investir, Empréstimos)"""
+        self.assert_element_present(self.locators.nav_inicio)
+        self.assert_element_present(self.locators.nav_pix)
+        self.assert_element_present(self.locators.nav_cartoes)
+        self.assert_element_present(self.locators.nav_investir)
+        self.assert_element_present(self.locators.nav_emprestimos)
         return self
 
     def assert_quick_action_visible(self, action_name: str) -> HomeScreen:
-        """Valida ação rápida específica visível"""
+        """Valida ação rápida específica visível (bottom nav)"""
         action_map = {
-            "pix": self.locators.pix_button,
-            "transfer": self.locators.transfer_button,
-            "payments": self.locators.payments_button,
-            "investments": self.locators.investments_button,
+            "pix": self.locators.nav_pix,
+            "cartoes": self.locators.nav_cartoes,
+            "investir": self.locators.nav_investir,
+            "emprestimos": self.locators.nav_emprestimos,
         }
         locator = action_map.get(action_name.lower())
         if locator:
@@ -222,43 +240,59 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
         return self
 
     def assert_bottom_nav_visible(self) -> HomeScreen:
-        """Valida que bottom navigation está visível com 4 abas"""
+        """Valida que bottom navigation está visível com 5 abas (Início, Pix, Cartões, Investir, Empréstimos)"""
         self.assert_element_present(self.locators.bottom_navigation)
         self.assert_element_present(self.locators.nav_inicio)
-        self.assert_element_present(self.locators.nav_extrato)
-        self.assert_element_present(self.locators.nav_cartoes)
-        self.assert_element_present(self.locators.nav_perfil)
+        # Para pix e cartoes, tenta resource-id e fallback por texto
+        for locator in [self.locators.nav_pix, self.locators.nav_pix_by_text]:
+            if self.is_element_present(locator):
+                break
+        else:
+            assert False, "Aba Pix não encontrada"
+        for locator in [self.locators.nav_cartoes, self.locators.nav_cartoes_by_text]:
+            if self.is_element_present(locator):
+                break
+        else:
+            assert False, "Aba Cartões não encontrada"
+        self.assert_element_present(self.locators.nav_investir)
+        self.assert_element_present(self.locators.nav_emprestimos)
         return self
 
     def assert_bottom_nav_item_selected(self, tab_name: str) -> HomeScreen:
-        """Valida que item do bottom nav está selecionado"""
+        """Valida que item do bottom nav está selecionado - tenta resource-id, fallback para texto"""
         tab_map = {
-            "inicio": self.locators.nav_inicio,
-            "extrato": self.locators.nav_extrato,
-            "cartoes": self.locators.nav_cartoes,
-            "perfil": self.locators.nav_perfil,
+            "inicio": (self.locators.nav_inicio, self.locators.nav_inicio_by_text),
+            "pix": (self.locators.nav_pix, self.locators.nav_pix_by_text),
+            "cartoes": (self.locators.nav_cartoes, self.locators.nav_cartoes_by_text),
+            "investir": (self.locators.nav_investir, self.locators.nav_investir_by_text),
+            "emprestimos": (self.locators.nav_emprestimos, self.locators.nav_emprestimos_by_text),
         }
-        locator = tab_map.get(tab_name.lower())
-        if locator:
-            element = self.driver(locator)
-            assert element.exists, f"Aba {tab_name} não encontrada"
-            info = element.info
-            assert info.get('selected', False) or info.get('checked', False), f"Aba {tab_name} não está selecionada"
-        else:
-            raise ValueError(f"Aba desconhecida: {tab_name}")
+        locators = tab_map.get(tab_name.lower())
+        if not locators:
+            raise ValueError(f"Aba desconhecida: {tab_name}. Disponíveis: {list(tab_map.keys())}")
+
+        # Tenta resource-id primeiro
+        element = self._make_selector(locators[0])
+        if not element.exists:
+            # Fallback: tenta por texto
+            element = self._make_selector(locators[1])
+
+        assert element.exists, f"Aba {tab_name} não encontrada (resource-id e texto)"
+        info = element.info
+        assert info.get('selected', False) or info.get('checked', False), f"Aba {tab_name} não está selecionada"
         return self
 
     def assert_toolbar_logout_visible(self) -> HomeScreen:
-        """Valida que ícone logout (⏻) está visível no toolbar ESQUERDO"""
+        """Valida que ícone logout (⏻) está visível no toolbar DIREITO"""
         self.assert_element_present(self.locators.logout_button)
-        # Validar posição relativa (canto esquerdo)
-        element = self.driver(self.locators.logout_button)
+        # Validar posição relativa (canto direito) - usa _make_selector
+        element = self._make_selector(self.locators.logout_button)
         if element.exists:
             bounds = element.info.get('bounds', {})
             if bounds:
                 center_x = (bounds.get('left', 0) + bounds.get('right', 0)) / 2
                 screen_width = self.driver.window_size()[0]
-                assert center_x < screen_width * 0.3, f"Logout não está no lado esquerdo: x={center_x}"
+                assert center_x > screen_width * 0.7, f"Logout não está no lado direito: x={center_x}"
         return self
 
     def assert_welcome_user(self, expected_name: str | None = None) -> HomeScreen:
@@ -282,7 +316,7 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
 
     def get_balance_text(self) -> str:
         """Retorna texto do saldo atual"""
-        return self.driver(self.locators.balance_amount).get_text()
+        return str(self._make_selector(self.locators.balance_amount).get_text())
 
     def is_balance_visible(self) -> bool:
         """Verifica se saldo está visível (não mascarado)"""
@@ -293,12 +327,13 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
         """Retorna nome da aba selecionada no bottom nav"""
         tabs = {
             "inicio": self.locators.nav_inicio,
-            "extrato": self.locators.nav_extrato,
+            "pix": self.locators.nav_pix,
             "cartoes": self.locators.nav_cartoes,
-            "perfil": self.locators.nav_perfil,
+            "investir": self.locators.nav_investir,
+            "emprestimos": self.locators.nav_emprestimos,
         }
         for name, locator in tabs.items():
-            element = self.driver(locator)
+            element = self._make_selector(locator)
             if element.exists:
                 info = element.info
                 if info.get('selected', False) or info.get('checked', False):

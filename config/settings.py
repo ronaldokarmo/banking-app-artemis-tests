@@ -25,10 +25,15 @@ class DeviceConfig:
 
 @dataclass(frozen=True)
 class AppConfig:
-    """Configuração do app sob teste"""
+    """Configuração do app sob teste
+
+    Nota: App usa DUAS activities:
+    - MainSplitActivity: tela de login (split horizontal)
+    - HomeActivity: tela home/dashboard após login
+    """
     package: str = "com.example.bankingapp"
     login_activity: str = ".MainSplitActivity"
-    home_activity: str = ".HomeActivity"
+    home_activity: str = ".HomeActivity"  # Activity separada após login
     # Para deep linking ou activities específicas
     # splash_activity: str = ".SplashActivity"
 

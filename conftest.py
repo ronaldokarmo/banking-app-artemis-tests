@@ -13,10 +13,26 @@ This file only handles:
 - Global setup/teardown
 """
 
+from __future__ import annotations
+
 import os
 from pathlib import Path
 
 import pytest
+
+# Import fixtures from fixtures package (must be at module level for pytest discovery)
+from fixtures.conftest import (  # noqa: F401,F403
+    artemis_runner,
+    cleanup_screenshots,
+    driver,
+    home_screen,
+    invalid_credentials,
+    invalid_login_scenario,
+    logged_in_artemis,
+    logged_in_home,
+    login_screen,
+    test_config,
+)
 
 # ============================================================================
 # PYTEST CONFIGURATION HOOKS
@@ -152,7 +168,7 @@ def check_device_connection(device_serial):
                 f"Conecte o device e autorize USB debugging.\n"
                 f"Devices disponíveis:\n{result.stdout}"
             )
-        print(f"\n✅ Device {device_serial} conectado e autorizado")
+        print(f"\n[OK] Device {device_serial} conectado e autorizado")
     except FileNotFoundError:
         pytest.skip("ADB não encontrado no PATH. Instale Android SDK platform-tools.")
     except subprocess.TimeoutExpired:
@@ -184,17 +200,3 @@ def pytest_sessionfinish(session, exitstatus):
     print(f"\n{'='*60}")
     print(f"Sessão de testes finalizada - Exit status: {exitstatus}")
     print(f"{'='*60}")
-
-
-# ============================================================================
-# EXPORTAÇÃO DE FIXTURES DO PACOTE fixtures
-# ============================================================================
-# As fixtures reais (driver, login_screen, home_screen, artemis_runner, etc.)
-# estão definidas em fixtures/conftest.py e são automaticamente descobertas
-# pelo pytest porque fixtures/ é um pacote Python (tem __init__.py).
-#
-# Para usar: basta importar as fixtures nos testes:
-#   def test_algo(self, login_screen, artemis_runner):
-#       ...
-#
-# Não é necessário redefinir aqui - pytest encontra automaticamente.

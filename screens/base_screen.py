@@ -23,7 +23,7 @@ from typing import Any, TypeVar
 
 import uiautomator2 as u2
 
-from config.settings import paths, uiautomator
+from config.settings import app, paths, uiautomator
 from utils.wait_helpers import (
     wait_for_activity,
     wait_for_condition,
@@ -94,11 +94,34 @@ class BaseScreen(ABC):
     # WAIT CONDITIONS REUTILIZÁVEIS
     # =========================================================================
 
+    def _make_selector(self, selector: str) -> u2.UiObject:
+        """Converte string seletor em UiObject do uiautomator2.
+
+        Suporta formatos:
+        - "pkg:id/resource" -> resourceId
+        - "text=Texto" -> text
+        - "desc=Texto" -> description
+        - "class=Classe" -> className
+        - Texto simples -> text (fallback)
+        """
+        if selector.startswith("text="):
+            return self.driver(text=selector[5:])
+        elif selector.startswith("desc="):
+            return self.driver(description=selector[5:])
+        elif selector.startswith("class="):
+            return self.driver(className=selector[6:])
+        elif ":id/" in selector:
+            # resource-id format: "package:id/resource_name"
+            return self.driver(resourceId=selector)
+        else:
+            # Fallback: assume text
+            return self.driver(text=selector)
+
     def wait_for_element(self, selector: str, timeout: int | None = None) -> u2.UiObject:
         """Aguarda elemento aparecer e retorna o UiObject"""
         return wait_for_element(
             self.driver,
-            self.driver(selector),
+            self._make_selector(selector),
             timeout or self.config.load_timeout
         )
 
@@ -154,12 +177,25 @@ class BaseScreen(ABC):
 
     def type_text(self, selector: str, text: str, timeout: int | None = None,
                   hide_keyboard: bool = True) -> "BaseScreen":
-        """Digita texto em campo (usa ADB input para confiabilidade)"""
+        """Digita texto em campo - tenta set_text primeiro (EditText), fallback ADB input"""
         elem = self.wait_for_element(selector, timeout)
         elem.click()
         time.sleep(0.3)
 
-        # Usar ADB input text (mais confiável que set_text)
+        # Tentar set_text primeiro (funciona bem para EditText)
+        try:
+            elem.set_text(text)
+            time.sleep(0.5)
+            # Verificar se texto foi inserido corretamente
+            actual = elem.get_text()
+            if text.replace('.', '').replace('-', '') in actual.replace('.', '').replace('-', ''):
+                if hide_keyboard:
+                    self.hide_keyboard()
+                return self
+        except Exception:
+            pass
+
+        # Fallback: ADB input text
         import subprocess
         subprocess.run(['adb', 'shell', 'input', 'text', text], capture_output=True)
         time.sleep(0.5)
@@ -239,6 +275,7 @@ class BaseScreen(ABC):
                            message: str = "") -> "BaseScreen":
         """Assert texto do elemento"""
         elem = self.wait_for_element(selector, timeout)
+        assert elem is not None, message or f"{self.screen_name}: Elemento não encontrado: {selector}"
         actual = elem.get_text()
         if exact:
             assert actual == expected_text, message or f"Texto exato esperado: '{expected_text}', encontrado: '{actual}'"
@@ -330,19 +367,111 @@ class BaseScreen(ABC):
     def close_app(self) -> "BaseScreen":
         """Para o app atual"""
         import subprocess
-        subprocess.run(['adb', 'shell', 'am', 'force-stop', self.driver.current_app()['package']], capture_output=True)
+        pkg = self.driver.app_current().get('package', '')
+        if pkg:
+            subprocess.run(['adb', 'shell', 'am', 'force-stop', pkg], capture_output=True)
         return self
 
     def restart_app(self, activity: str | None = None) -> "BaseScreen":
         """Reinicia app na activity especificada"""
         import subprocess
-        pkg = self.driver.current_app()['package']
+        current = self.driver.app_current()
+        pkg = current.get('package', '')
         act = activity or self.config.activity_name
-        subprocess.run(['adb', 'shell', 'am', 'force-stop', pkg], capture_output=True)
-        time.sleep(1)
-        subprocess.run(['adb', 'shell', 'am', 'start', '-n', f'{pkg}/{act}'], capture_output=True)
-        time.sleep(3)
-        self.wait_for_screen_load()
+        if pkg:
+            subprocess.run(['adb', 'shell', 'am', 'force-stop', pkg], capture_output=True)
+            time.sleep(1)
+            subprocess.run(['adb', 'shell', 'am', 'start', '-n', f'{pkg}/{act}'], capture_output=True)
+            time.sleep(3)
+            self.wait_for_screen_load()
+        return self
+
+    def ensure_app_foreground(self, activity: str | None = None, timeout: int = 10) -> "BaseScreen":
+        """Garante que o app está em foreground e na activity esperada.
+
+        Usa uiautomator2 driver.app_start() que traz o app para foreground
+        de forma mais confiável que ADB commands.
+
+        Args:
+            activity: Activity alvo (opcional, usa config.activity_name)
+            timeout: Tempo máximo para aguardar activity
+
+        Returns:
+            self para chaining
+        """
+        target_activity = activity or self.config.activity_name
+        if not target_activity:
+            return self
+
+        # Traz app para foreground (inicia se não estiver rodando)
+        self.driver.app_start(self.driver.current_app().get('package', ''), activity=target_activity)
+
+        # Aguarda activity estar no topo
+        import time
+        start = time.time()
+        while time.time() - start < timeout:
+            current = self.driver.app_current()
+            current_activity = current.get("activity", "")
+            if target_activity in current_activity:
+                return self
+            time.sleep(0.5)
+
+        # Fallback: force restart
+        pkg = self.driver.current_app().get('package', '')
+        if pkg:
+            self.driver.app_stop(pkg)
+            time.sleep(1)
+            self.driver.app_start(pkg, activity=target_activity)
+            time.sleep(3)
+            self.wait_for_screen_load()
+        return self
+
+    def ensure_login_screen(self, login_activity: str) -> "BaseScreen":
+        """Garante que está na tela de login (para uso em fixtures).
+
+        Se estiver na home, faz logout. Se app em background, traz para foreground.
+        Se em outro estado, reinicia app.
+
+        Nota: App usa Single Activity (MainSplitActivity) para login e home.
+        A distinção é feita pelos elementos UI visíveis, não pela activity.
+        """
+        from config.settings import app
+        current = self.driver.app_current()
+        current_pkg = current.get("package", "")
+        current_activity = current.get("activity", "")
+        our_package = self.driver.app_current().get('package', '')
+
+        if current_pkg != our_package:
+            # App não é o nosso - inicia nosso app
+            self.driver.app_start(our_package, activity=login_activity)
+            self.wait_for_screen_load()
+            return self
+
+        # Verifica se está na tela de login (procura elementos de login)
+        # Campo CPF é específico da tela de login
+        cpf_field = self.driver(resourceId=f"{our_package}:id/etCpf")
+        if cpf_field.exists:
+            # Já está na tela de login
+            return self
+
+        # Verifica se está na home (procura elementos de home)
+        # Botão logout no toolbar ou saldo são específicos da home
+        logout_button = self.driver(resourceId=f"{our_package}:id/btnLogout")
+        balance_amount = self.driver(resourceId=f"{our_package}:id/tvBalanceAmount")
+
+        if logout_button.exists or balance_amount.exists:
+            # Está na home - tenta logout
+            try:
+                from screens.home_screen import HomeScreen
+                home = HomeScreen(self.driver)
+                home.tap_logout()
+                self.wait_for_screen_load()
+                return self
+            except Exception:
+                pass  # Fall through para restart
+
+        # Qualquer outro estado - reinicia
+        self.restart_app(login_activity)
         return self
 
 

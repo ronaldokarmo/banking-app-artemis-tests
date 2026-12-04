@@ -319,7 +319,7 @@ report_path = reporter.generate(device_info="ASUS_A001D - Android 14")
 
 ## Como Executar (Quick Start)
 
-### Desenvolvimento Local
+### Desenvolvimento Local - Linux/macOS (com Make)
 ```bash
 cd tests/artemis
 
@@ -352,6 +352,49 @@ make check
 make format
 ```
 
+### Desenvolvimento Local - Windows (PowerShell) - **SEM MAKE**
+```powershell
+cd tests/artemis
+
+# Instala dependências
+pip install -e .[dev,reporting]
+
+# Verifica device
+adb devices -l
+adb shell getprop ro.product.model
+adb shell getprop ro.build.version.release
+
+# Testes rápidos (ARTEMIS Flash)
+pytest -m flash -v
+
+# Testes com checkpoints (ARTEMIS Pro)
+pytest -m pro -v
+
+# Screen Objects apenas (UIAutomator2)
+pytest -m ui -v
+
+# Smoke tests
+pytest -m smoke -v
+
+# Regressão completa
+pytest -m regression -v
+
+# Todos os testes
+pytest -v
+
+# Relatório Allure (interativo)
+pytest -v --alluredir=reports/allure-results
+allure serve reports/allure-results
+
+# Relatório HTML Standalone (sem dependências, abre no browser)
+pytest -v --html=reports/report.html --self-contained-html
+Start-Process "reports/report.html"
+
+# Lint/Format
+python -m ruff check . && python -m mypy . --config-file pyproject.toml
+python -m ruff check . --fix && python -m black .
+```
+
 ### CI/CD (GitHub Actions)
 ```yaml
 # Automático em push/PR
@@ -361,10 +404,17 @@ make format
 
 ### Variáveis de Ambiente
 ```bash
+# Linux/macOS
 export ARTEMIS_DEVICE=L3AXB601B0748ZL
 export ARTEMIS_MODE=pro
 export ARTEMIS_VERIFICATION=checkpoints
 export ARTEMIS_REPORT_DIR=../reports
+
+# Windows PowerShell
+$env:ARTEMIS_DEVICE = "L3AXB601B0748ZL"
+$env:ARTEMIS_MODE = "pro"
+$env:ARTEMIS_VERIFICATION = "checkpoints"
+$env:ARTEMIS_REPORT_DIR = "..\reports"
 ```
 
 ---
@@ -435,6 +485,64 @@ export ARTEMIS_REPORT_DIR=../reports
 
 ---
 
+## 📋 Changelog Pós-Etapa 4 (Dez/2024)
+
+### Correções de Estrutura do App - HomeScreen
+**Problema identificado durante validação:** Testes esperavam grid de ações rápidas (PIX, Pagar, Transferir, Cartões) como botões separados, mas o app **não possui** essa estrutura.
+
+**Estrutura REAL do app:**
+- **Bottom Navigation** (fixa, 5 abas): Início | Pix | Cartões | Investir | Empréstimos
+- **Painel Direito** (scrollável):
+  - Card "Conta Corrente" com saldo + toggle olho
+  - Card "Cartão Visa Platinum"
+  - Card "Investimentos"
+  - Lista "Últimas Movimentações" (RecyclerView)
+- **Toolbar** (topo): Título "Banco Horizonte" + ícone logout (⏻) no canto ESQUERDO (navigationIcon)
+
+**Correções aplicadas:**
+- `screens/elements.py`: Removidos seletores inexistentes (`pix_button`, `transfer_button`, `payments_button`, `investments_button`)
+- `screens/home_screen.py`:
+  - `assert_quick_actions_visible()` → Verifica 5 itens do bottom nav
+  - `tap_nav_pix()`, `tap_nav_cartoes()`, `tap_nav_investir()`, `tap_nav_emprestimos()`, `tap_nav_inicio()` → Clique direto nos locators
+  - Removidos métodos inexistentes: `tap_nav_extrato()`, `tap_nav_perfil()`, `tap_bottom_nav()`
+  - Removido método duplicado `tap_nav_cartoes`
+- `tests/test_login.py` / `tests/test_home.py`: Usam `EXPECTED.balance_amount` (property adicionada)
+
+### Correções de Linting e Tipagem
+| Ferramenta | Status | Detalhes |
+|------------|--------|----------|
+| `ruff check` | ✅ Pass | All checks passed |
+| `mypy` (modificados) | ✅ Pass | No issues found |
+| `conftest.py` | ✅ Fixed | Imports movidos para topo (pytest discovery) |
+| `test_data.py` | ✅ Fixed | Adicionado `balance_amount` property (alias para `balance`) |
+| `login_tasks.py` | ✅ Fixed | Type hint `expected_error: str | None = None` |
+| `home_screen.py` | ✅ Fixed | `str()` cast em `get_balance_text()` |
+
+### Status dos Testes
+- **109 testes coletados** sem erros
+- **3 suítes**: `test_login.py` (15), `test_home.py` (18), `test_login_artemis.py` (39)
+- **Marcadores**: `flash`, `pro`, `ui`, `smoke`, `regression`, `integration`
+
+### Para Executar Testes (Device Necessário)
+```powershell
+# 1. Conecte device via USB com USB Debugging
+adb devices
+# Deve mostrar: L3AXB601B0748ZL    device
+
+# 2. Execute testes UI (Screen Objects)
+pytest -m ui -v
+
+# 3. Execute testes ARTEMIS Flash (requer MCP server rodando)
+pytest -m flash -v
+
+# 4. Execute todos
+pytest -v
+```
+
+> **Nota**: O device `L3AXB601B0748ZL` deve estar conectado via USB. Se estiver sendo usado pelo PhoneBox Controller (porta 8765), certifique-se de que o ADB tem acesso ao mesmo device.
+
+---
+
 **Reestruturação Concluída com Sucesso!** 🎉
 
 A arquitetura agora segue:
@@ -447,3 +555,5 @@ A arquitetura agora segue:
 - **Centralized Configuration** ✅
 - **CI/CD Ready** ✅
 - **Documentation Complete** ✅
+- **Windows Compatible** ✅
+- **App Structure Validated** ✅

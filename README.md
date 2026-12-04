@@ -91,6 +91,8 @@ make setup-hooks
 ```
 
 ### Execução de Testes
+
+**Linux/macOS (com Make):**
 ```bash
 # Testes rápidos (ARTEMIS Flash)
 make test-flash
@@ -111,7 +113,46 @@ make test-regression
 make test-all
 ```
 
+**Windows (PowerShell) - Sem Make:**
+```powershell
+# Testes rápidos (ARTEMIS Flash)
+pytest -m flash -v
+
+# Testes com checkpoints (ARTEMIS Pro)
+pytest -m pro -v
+
+# Screen Objects apenas (UIAutomator2)
+pytest -m ui -v
+
+# Smoke tests (<10s)
+pytest -m smoke -v
+
+# Regressão completa
+pytest -m regression -v
+
+# Todos os testes
+pytest -v
+
+# Com relatório Allure
+pytest -v --alluredir=reports/allure-results
+allure serve reports/allure-results
+
+# Com relatório HTML standalone
+pytest -v --html=reports/report.html --self-contained-html
+```
+
+**Variáveis de ambiente (Windows PowerShell):**
+```powershell
+# Override device serial
+$env:ARTEMIS_DEVICE = "L3AXB601B0748ZL"; pytest -m ui -v
+
+# Ou na linha de comando
+pytest -m ui -v --device-serial=L3AXB601B0748ZL
+```
+
 ### Relatórios
+
+**Linux/macOS (com Make):**
 ```bash
 # Allure (interativo)
 make test-allure && make allure-serve
@@ -121,7 +162,21 @@ make test-html
 # Abre: reports/report.html
 ```
 
+**Windows (PowerShell):**
+```powershell
+# Allure (interativo) - requer allure instalado
+pytest -v --alluredir=reports/allure-results
+allure serve reports/allure-results
+
+# HTML Standalone (sem dependências) - abre no browser
+pytest -v --html=reports/report.html --self-contained-html
+# Abre: reports/report.html
+Start-Process "reports/report.html"
+```
+
 ### Qualidade de Código
+
+**Linux/macOS (com Make):**
 ```bash
 make lint       # ruff check
 make format     # black + ruff fix
@@ -129,10 +184,43 @@ make typecheck  # mypy
 make check      # lint + typecheck
 ```
 
+**Windows (PowerShell):**
+```powershell
+# Lint
+python -m ruff check .
+
+# Format (black + ruff fix)
+python -m ruff check . --fix
+python -m black .
+
+# Typecheck
+python -m mypy . --config-file pyproject.toml
+
+# All checks
+python -m ruff check . && python -m mypy . --config-file pyproject.toml
+```
+
 ### Device
+
+**Linux/macOS (com Make):**
 ```bash
 make device-info    # Info do device conectado
 make adb-connect    # Conecta ADB over WiFi
+```
+
+**Windows (PowerShell):**
+```powershell
+# Info do device conectado
+adb devices -l
+adb shell getprop ro.product.model
+adb shell getprop ro.build.version.release
+
+# Conecta ADB over WiFi (se device na mesma rede)
+adb tcpip 5555
+adb connect <IP_DO_DEVICE>:5555
+
+# Verifica app instalado
+adb shell pm list packages com.example.bankingapp
 ```
 
 ---
@@ -258,18 +346,22 @@ home = login_screen.enter_cpf(cpf).enter_password(pwd).tap_enter()
 # Home → Login (retorna LoginScreen)
 login = home.tap_logout()
 
-# Bottom Nav
-home.tap_nav_extrato().tap_nav_cartoes().tap_nav_inicio()
+# Bottom Navigation (5 abas: Início, Pix, Cartões, Investir, Empréstimos)
+home.tap_nav_pix().tap_nav_cartoes().tap_nav_investir().tap_nav_emprestimos().tap_nav_inicio()
 ```
 
 ### Mixins Reutilizáveis
 ```python
 # HasToolbarMixin
-home.assert_toolbar_title("Início")
-home.assert_toolbar_logout_visible()  # Ícone ⏻ no CANTO ESQUERDO
+home.assert_toolbar_title("Banco Horizonte")
+home.assert_toolbar_logout_visible()  # Ícone ⏻ no CANTO ESQUERDO (navigationIcon)
 
 # HasBottomNavMixin
-home.tap_nav_tab("pix")
+home.tap_nav_pix()       # Aba Pix
+home.tap_nav_cartoes()   # Aba Cartões
+home.tap_nav_investir()  # Aba Investir
+home.tap_nav_emprestimos() # Aba Empréstimos
+home.tap_nav_inicio()    # Aba Início
 home.assert_bottom_nav_item_selected("pix")
 
 # ScrollableMixin
@@ -279,11 +371,22 @@ home.scroll_to_top()
 
 ### Assertions Integradas
 ```python
-home.assert_balance_visible("R$ 12.345,67")
+home.assert_balance_visible("R$ 14.350,00")
 home.assert_balance_toggle_works()
-home.assert_quick_actions_visible()
-home.assert_bottom_nav_visible()
+home.assert_quick_actions_visible()  # Verifica 5 itens do bottom nav
+home.assert_bottom_nav_visible()      # Verifica container bottom nav
 ```
+
+### Estrutura Real do App (atualizada)
+O app **não possui** grid de ações rápidas (PIX, Pagar, Transferir, Cartões) como botões separados.
+A estrutura real é:
+- **Bottom Navigation** (fixa, 5 abas): Início | Pix | Cartões | Investir | Empréstimos
+- **Painel Direito** (scrollável):
+  - Card "Conta Corrente" com saldo + toggle olho
+  - Card "Cartão Visa Platinum"
+  - Card "Investimentos"
+  - Lista "Últimas Movimentações" (RecyclerView)
+- **Toolbar** (topo): Título "Banco Horizonte" + ícone logout (⏻) no canto ESQUERDO
 
 ---
 
@@ -359,32 +462,39 @@ make test-html
 
 ## 🛠️ Makefile - Comandos Principais
 
-| Comando | Descrição |
-|---------|-----------|
-| `make test` | Default: test-flash |
-| `make test-flash` | ARTEMIS Flash |
-| `make test-pro` | ARTEMIS Pro com checkpoints |
-| `make test-ui` | Screen Objects (UIAutomator2) |
-| `make test-smoke` | Smoke tests |
-| `make test-regression` | Regressão completa |
-| `make test-all` | Todos (flash + pro + ui) |
-| `make test-allure` | Gera + serve Allure |
-| `make test-html` | Gera HTML standalone |
-| `make lint` | ruff check |
-| `make format` | black + ruff fix |
-| `make typecheck` | mypy |
-| `make check` | lint + typecheck |
-| `make ci-test` | Suite para CI |
-| `make device-info` | Info do device |
-| `make clean` | Limpa reports/cache |
-| `make help` | Mostra todos comandos |
+| Comando | Descrição | Windows (PowerShell) |
+|---------|-----------|---------------------|
+| `make test` | Default: test-flash | `pytest -m flash -v` |
+| `make test-flash` | ARTEMIS Flash | `pytest -m flash -v` |
+| `make test-pro` | ARTEMIS Pro com checkpoints | `pytest -m pro -v` |
+| `make test-ui` | Screen Objects (UIAutomator2) | `pytest -m ui -v` |
+| `make test-smoke` | Smoke tests | `pytest -m smoke -v` |
+| `make test-regression` | Regressão completa | `pytest -m regression -v` |
+| `make test-all` | Todos (flash + pro + ui) | `pytest -v` |
+| `make test-allure` | Gera + serve Allure | `pytest -v --alluredir=reports/allure-results && allure serve reports/allure-results` |
+| `make test-html` | Gera HTML standalone | `pytest -v --html=reports/report.html --self-contained-html` |
+| `make lint` | ruff check | `python -m ruff check .` |
+| `make format` | black + ruff fix | `python -m ruff check . --fix && python -m black .` |
+| `make typecheck` | mypy | `python -m mypy . --config-file pyproject.toml` |
+| `make check` | lint + typecheck | `python -m ruff check . && python -m mypy . --config-file pyproject.toml` |
+| `make ci-test` | Suite para CI | `pytest -m "not (flash or pro)" -v` |
+| `make device-info` | Info do device | `adb devices -l` |
+| `make clean` | Limpa reports/cache | `Remove-Item -Recurse -Force reports, .pytest_cache, __pycache__ -ErrorAction SilentlyContinue` |
+| `make help` | Mostra todos comandos | `Get-Content Makefile | Select-String '^[a-z].*:'` |
 
 ### Override de Variáveis
 ```bash
+# Linux/macOS
 make test DEVICE_SERIAL=emulator-5554
 make test-flash ARTEMIS_MODE=flash PARALLEL=2
 make test-pro ARTEMIS_VERIFICATION=strict
 make test-allure REPORT_DIR=../reports
+
+# Windows PowerShell
+$env:ARTEMIS_DEVICE = "emulator-5554"; pytest -m flash -v
+$env:ARTEMIS_MODE = "flash"; $env:PARALLEL = "2"; pytest -m flash -v
+$env:ARTEMIS_VERIFICATION = "strict"; pytest -m pro -v
+$env:REPORT_DIR = "..\reports"; pytest -v --alluredir=reports/allure-results
 ```
 
 ---
@@ -413,3 +523,45 @@ make test-allure REPORT_DIR=../reports
 **Reestruturação Completa!** 🎉
 
 Arquitetura limpa, testável, documentada e pronta para CI/CD.
+
+---
+
+## 📋 Changelog Recente (Dez/2024)
+
+### Correções de Estrutura do App (HomeScreen)
+- **Problema**: Testes esperavam grid de ações rápidas (PIX, Pagar, Transferir, Cartões) que **não existem** no app
+- **Solução**: Atualizado para usar **Bottom Navigation** (5 abas reais do app)
+  - `assert_quick_actions_visible()` → Verifica 5 itens do bottom nav
+  - `tap_nav_pix()`, `tap_nav_cartoes()`, `tap_nav_investir()`, `tap_nav_emprestimos()`, `tap_nav_inicio()` → Clique direto nos locators
+  - Removidos métodos inexistentes: `tap_nav_extrato()`, `tap_nav_perfil()`, `tap_bottom_nav()`
+
+### Correções de Linting e Tipagem
+- ✅ `ruff check`: All checks passed
+- ✅ `mypy` (arquivos modificados): No issues found
+- ✅ Imports movidos para topo do `conftest.py` (pytest discovery)
+- ✅ Adicionado `balance_amount` property em `ExpectedValues` (compatibilidade)
+- ✅ Corrigido type hint `expected_error: str | None = None` em `login_tasks.py`
+- ✅ Removido método duplicado `tap_nav_cartoes` em `home_screen.py`
+
+### Status dos Testes
+- **109 testes coletados** sem erros
+- **3 suítes**: `test_login.py` (15), `test_home.py` (18), `test_login_artemis.py` (39)
+- **Marcadores**: `flash`, `pro`, `ui`, `smoke`, `regression`, `integration`
+
+### Para Executar Testes (Device Necessário)
+```powershell
+# 1. Conecte device via USB com USB Debugging
+adb devices
+# Deve mostrar: L3AXB601B0748ZL    device
+
+# 2. Execute testes UI (Screen Objects)
+pytest -m ui -v
+
+# 3. Execute testes ARTEMIS Flash (requer MCP server rodando)
+pytest -m flash -v
+
+# 4. Execute todos
+pytest -v
+```
+
+> **Nota**: O device `L3AXB601B0748ZL` deve estar conectado via USB. Se estiver sendo usado pelo PhoneBox Controller (porta 8765), certifique-se de que o ADB tem acesso ao mesmo device.

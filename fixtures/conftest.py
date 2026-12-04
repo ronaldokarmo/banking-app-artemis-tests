@@ -13,7 +13,9 @@ Fixtures Disponíveis:
 - cleanup_screenshots (function, autouse): Screenshot em falha
 """
 
+import time
 from collections.abc import Generator
+from contextlib import suppress
 from datetime import datetime
 
 import pytest
@@ -29,6 +31,8 @@ from config.test_data import (
 )
 from core.artemis_runner import ArtemisResult, ArtemisRunner
 from screens import HomeScreen, LoginScreen
+from screens.base_screen import ScreenConfig
+from utils.wait_helpers import DefaultTimeouts
 
 # =========================================================================
 # FIXTURE: DRIVER (Session Scope - Caro de Criar)
@@ -67,6 +71,37 @@ def driver() -> Generator[u2.Device, None, None]:
 
 
 # =========================================================================
+# FIXTURE: ENSURE_APP_FOREGROUND (Function Scope, Auto-use)
+# =========================================================================
+
+@pytest.fixture(scope="function", autouse=True)
+def ensure_app_foreground(driver: u2.Device) -> Generator[None, None, None]:
+    """Garante que o app está em foreground antes de cada teste.
+
+    Auto-use: executa automaticamente antes de cada teste.
+    Traz o app para foreground usando uiautomator2 driver.app_start().
+    """
+    pkg = app.package
+    current = driver.app_current()
+
+    if current.get("package") != pkg:
+        # App não está em foreground - traz para frente
+        driver.app_start(pkg, activity=app.login_activity)
+        time.sleep(2)  # Aguarda app iniciar
+    elif app.login_activity not in current.get("activity", "") and app.home_activity not in current.get("activity", ""):
+        # App está em foreground mas em activity desconhecida - reinicia
+        driver.app_stop(pkg)
+        time.sleep(1)
+        driver.app_start(pkg, activity=app.login_activity)
+        time.sleep(2)
+
+    yield
+
+    # Cleanup pós-teste: não faz nada aqui (cada fixture cuida do seu estado)
+    pass
+
+
+# =========================================================================
 # FIXTURE: LOGIN_SCREEN (Function Scope - Estado Limpo)
 # =========================================================================
 
@@ -75,70 +110,43 @@ def login_screen(driver: u2.Device) -> Generator[LoginScreen, None, None]:
     """LoginScreen fresh para cada teste.
 
     Garante que app está na tela de login (MainSplitActivity).
-    Se não estiver, tenta navegar/limpar estado.
+    Usa verify_on_load=False no construtor e delega wait para ensure_login_screen().
     """
-    screen = LoginScreen(driver)
+    # Cria LoginScreen com verify_on_load=False para evitar wait no __init__
+    screen_config = ScreenConfig(
+        activity_name=app.login_activity,
+        expected_orientation="landscape",
+        load_timeout=DefaultTimeouts.APP_LAUNCH,
+        verify_on_load=False  # Importante: delegamos para o fixture
+    )
+    screen = LoginScreen(driver, config=screen_config)
 
-    # Tenta garantir estado inicial: tela de login visível
-    try:
-        # Se já está no login, ok
-        if screen.is_current_activity():
-            screen.assert_is_displayed()
-        else:
-            # Tenta voltar para login (pode estar na home)
-            _ensure_login_screen(driver, screen)
-    except Exception:
-        # Fallback: reinicia app
-        _restart_app_to_login(driver, screen)
+    # Garante tela de login usando método robusto da BaseScreen (espera activity + elementos)
+    screen.ensure_login_screen(app.login_activity)
+    screen.assert_is_displayed()
 
     yield screen
 
-
-def _ensure_login_screen(driver: u2.Device, login_screen: LoginScreen) -> None:
-    """Tenta navegar para tela de login a partir de qualquer estado."""
-    current_app = driver.app_current()
-
-    if current_app["package"] != app.package:
-        # App não está em foreground - inicia
-        driver.app_start(app.package, activity=app.login_activity)
-        login_screen.wait_for_load()
-        return
-
-    current_activity = current_app["activity"]
-
-    if current_activity == app.home_activity:
-        # Está na Home - faz logout
-        home = HomeScreen(driver)
-        if home.is_current_activity():
-            try:
-                home.tap_logout()
-                login_screen.wait_for_load()
-                return
-            except Exception:
-                pass  # Fall through para restart
-
-    # Qualquer outro estado - reinicia app
-    _restart_app_to_login(driver, login_screen)
-
-
-def _restart_app_to_login(driver: u2.Device, login_screen: LoginScreen) -> None:
-    """Reinicia app e garante tela de login."""
-    driver.app_stop(app.package)
-    driver.app_start(app.package, activity=app.login_activity)
-    login_screen.wait_for_load()
+    # Cleanup: garante campos limpos para próximo teste
+    with suppress(Exception):
+        screen.clear_fields()
 
 
 # =========================================================================
-# FIXTURE: HOME_SCREEN (Function Scope - Navegação Manual)
+# FIXTURE: HOME_SCREEN (Function Scope - Estado Conhecido)
 # =========================================================================
 
 @pytest.fixture(scope="function")
 def home_screen(driver: u2.Device) -> HomeScreen:
-    """HomeScreen fresh - requer que teste navegue até ela.
+    """HomeScreen fresh - garante app em foreground na home activity.
 
+    Se não estiver na home, retorna HomeScreen mesmo assim (teste deve navegar).
     Use logged_in_home se precisa já logado.
     """
-    return HomeScreen(driver)
+    screen = HomeScreen(driver)
+    # Garante app em foreground (pode estar na login ou home)
+    screen.ensure_app_foreground(app.home_activity)
+    return screen
 
 
 # =========================================================================
@@ -164,8 +172,11 @@ def logged_in_home(login_screen: LoginScreen) -> Generator[HomeScreen, None, Non
         login.assert_is_displayed()
         login.assert_fields_cleared()
     except Exception:
-        # Se falhar logout, tenta reiniciar app para próximo teste
+        # Se falhar logout, reinicia app para próximo teste
         login_screen.driver.app_stop(app.package)
+        time.sleep(1)
+        login_screen.driver.app_start(app.package, activity=app.login_activity)
+        time.sleep(2)
 
 
 # =========================================================================
@@ -223,8 +234,9 @@ def cleanup_screenshots(request: pytest.FixtureRequest, driver: u2.Device) -> Ge
     """
     yield  # Executa o teste
 
-    # Só captura se teste falhou
-    if request.node.rep_call and request.node.rep_call.failed:
+    # Só captura se teste falhou - usa getattr para acesso seguro
+    rep_call = getattr(request.node, "rep_call", None)
+    if rep_call and rep_call.failed:
         test_name = request.node.name.replace("[", "_").replace("]", "_").replace("/", "_")
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         filename = f"FAIL_{test_name}_{timestamp}.png"

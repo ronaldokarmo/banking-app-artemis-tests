@@ -369,7 +369,7 @@ Login customizado:
 """
 
     @staticmethod
-    def login_invalid(cpf: str, password: str, expected_error: str = None) -> str:
+    def login_invalid(cpf: str, password: str, expected_error: str | None = None) -> str:
         """Gera task de login inválido com credenciais customizadas"""
         error = expected_error or EXPECTED.error_toast
         return f"""

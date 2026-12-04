@@ -58,8 +58,14 @@ class LoginScreen(BaseScreen):
     # =========================================================================
 
     def enter_cpf(self, cpf: str) -> LoginScreen:
-        """Digita CPF no primeiro campo (painel esquerdo, topo)"""
-        self.type_text(self.locators.cpf_field, cpf)
+        """Digita CPF no primeiro campo (painel esquerdo, topo)
+
+        Remove formatação (pontos, traço) e digita apenas números.
+        O app aplica a máscara automaticamente (123.456.789-00).
+        """
+        # Remove formatação se houver
+        cpf_numbers = ''.join(filter(str.isdigit, cpf))
+        self.type_text(self.locators.cpf_field, cpf_numbers)
         return self
 
     def enter_password(self, password: str) -> LoginScreen:
@@ -76,7 +82,12 @@ class LoginScreen(BaseScreen):
         """Clica no botão ENTRAR (painel direito, grande vertical) e navega para Home"""
         self.click(self.locators.enter_button)
         from screens.home_screen import HomeScreen
-        return HomeScreen(self.driver)
+        from screens.elements import home as home_elements
+        from utils.wait_helpers import DefaultTimeouts
+        # Aguarda elemento da Home aparecer para garantir navegação completa
+        home = HomeScreen(self.driver)
+        home.wait_for_element(home_elements.balance_amount, DefaultTimeouts.ACTIVITY_TRANSITION)
+        return home
 
     def login(self, cpf: str, password: str) -> HomeScreen:
         """Flow completo de login - retorna HomeScreen"""
@@ -130,7 +141,7 @@ class LoginScreen(BaseScreen):
 
     def assert_cpf_formatted(self, expected_cpf: str) -> LoginScreen:
         """Valida se CPF foi formatado com máscara (123.456.789-00)"""
-        actual = self.driver(self.locators.cpf_field).get_text()
+        actual = self._make_selector(self.locators.cpf_field).get_text()
         assert expected_cpf in actual, f"CPF não formatado: esperado {expected_cpf}, encontrado {actual}"
         return self
 
@@ -151,15 +162,17 @@ class LoginScreen(BaseScreen):
 
     def assert_password_layout_error_state(self) -> LoginScreen:
         """Valida que TextInputLayout está em estado de erro"""
-        layout = self.driver(self.locators.password_layout)
+        layout = self._make_selector(self.locators.password_layout)
         assert layout.exists, "Password layout não encontrado"
         self.assert_element_present(self.locators.password_error)
         return self
 
     def assert_fields_cleared(self) -> LoginScreen:
         """Valida que campos estão limpos/vazios (após logout)"""
-        cpf_text = self.driver(self.locators.cpf_field).get_text() if self.driver(self.locators.cpf_field).exists else ""
-        pwd_text = self.driver(self.locators.password_field).get_text() if self.driver(self.locators.password_field).exists else ""
+        cpf_elem = self._make_selector(self.locators.cpf_field)
+        pwd_elem = self._make_selector(self.locators.password_field)
+        cpf_text = cpf_elem.get_text() if cpf_elem.exists else ""
+        pwd_text = pwd_elem.get_text() if pwd_elem.exists else ""
 
         valid_cpf = cpf_text in ["", "CPF / Nome de Usuário"]
         valid_pwd = pwd_text in ["", "Senha", "••••", "****"]
@@ -170,7 +183,7 @@ class LoginScreen(BaseScreen):
 
     def assert_enter_button_disabled(self) -> LoginScreen:
         """Valida que botão ENTRAR está desabilitado (alpha reduzido)"""
-        btn = self.driver(self.locators.enter_button)
+        btn = self._make_selector(self.locators.enter_button)
         assert btn.exists, "Botão ENTRAR não encontrado"
         info = btn.info
         assert not info.get('enabled', True), "Botão ENTRAR deveria estar desabilitado"
@@ -178,7 +191,7 @@ class LoginScreen(BaseScreen):
 
     def assert_enter_button_enabled(self) -> LoginScreen:
         """Valida que botão ENTRAR está habilitado"""
-        btn = self.driver(self.locators.enter_button)
+        btn = self._make_selector(self.locators.enter_button)
         assert btn.exists, "Botão ENTRAR não encontrado"
         info = btn.info
         assert info.get('enabled', False), "Botão ENTRAR deveria estar habilitado"
@@ -190,11 +203,11 @@ class LoginScreen(BaseScreen):
 
     def get_cpf_text(self) -> str:
         """Retorna texto atual do campo CPF"""
-        return self.driver(self.locators.cpf_field).get_text()
+        return self._make_selector(self.locators.cpf_field).get_text()
 
     def get_password_text(self) -> str:
         """Retorna texto atual do campo senha"""
-        return self.driver(self.locators.password_field).get_text()
+        return self._make_selector(self.locators.password_field).get_text()
 
     def is_keyboard_visible(self) -> bool:
         """Verifica se teclado está visível"""

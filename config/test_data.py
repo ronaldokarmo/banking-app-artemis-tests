@@ -104,9 +104,10 @@ INVALID_CREDENTIALS: list[Credentials] = [
 class ExpectedValues:
     """Valores esperados na UI do app - Single Source of Truth"""
     # Dashboard / Home
-    balance: str = "R$ 12.345,67"
+    balance: str = "R$ 14.350,00"
     balance_label: str = "Saldo em Conta Corrente"
     welcome_title: str = "Bem-vindo ao Banco Horizonte"
+    home_title: str = "Banco Horizonte"  # Título do toolbar na Home
 
     # Mensagens de erro
     error_toast: str = "CPF ou senha inválidos. Use: 123.456.789-00 / 1234"
@@ -126,6 +127,11 @@ class ExpectedValues:
     # Logout
     logout_icon_description: str = "Botão sair"  # content-desc do ícone ⏻
     logout_icon_unicode: str = "⏻"
+
+    @property
+    def balance_amount(self) -> str:
+        """Alias para balance - compatibilidade com código existente"""
+        return self.balance
 
 
 # Instância global

@@ -85,12 +85,14 @@ class HomeSelectors:
     pkg = app.package
 
     # --- Toolbar / Header ---
-    logout_button: str = "Botão sair"
-    """ImageButton (navigationIcon): Ícone ⏻ power off no CANTO SUPERIOR ESQUERDO
-       content-desc="Botão sair" - NÃO está no menu à direita!"""
+    logout_button: str = f"{pkg}:id/btnLogout"
+    """TextView: Botão 'Sair' no toolbar (canto superior direito)"""
 
-    toolbar_title: str = f"{pkg}:id/toolbarTitle"
-    """TextView: Título do toolbar (pode ser 'Início' ou vazio)"""
+    toolbar_title: str = f"{pkg}:id/tvToolbarTitle"
+    """TextView: Título do toolbar 'Banco Horizonte' (por resource-id - mais estável)"""
+
+    # Fallback por texto se resource-id não funcionar
+    toolbar_title_by_text: str = "text=Banco Horizonte"
 
     # --- Card Conta Corrente (Principal) ---
     balance_label: str = f"{pkg}:id/tvBalanceLabel"
@@ -99,37 +101,26 @@ class HomeSelectors:
     balance_amount: str = f"{pkg}:id/tvBalanceAmount"
     """TextView: Valor do saldo (ex: 'R$ 12.345,67')"""
 
-    balance_toggle: str = f"{pkg}:id/ivBalanceToggle"
-    """ImageButton: Ícone olho mostrar/ocultar saldo"""
+    balance_toggle: str = f"{pkg}:id/btnToggleBalance"
+    """ImageView: Ícone olho mostrar/ocultar saldo"""
 
-    balance_card: str = f"{pkg}:id/cardContaCorrente"
-    """MaterialCardView: Container do card Conta Corrente"""
+    balance_card: str = f"{pkg}:id/cvBalance"
+    """CardView: Container do card Conta Corrente"""
 
-    # --- Ações Rápidas (Grid 2x2 no painel direito) ---
-    pix_button: str = f"{pkg}:id/btnPix"
-    """Button: Ação rápida PIX"""
-
-    pagar_button: str = f"{pkg}:id/btnPagar"
-    """Button: Ação rápida Pagar"""
-
-    transferir_button: str = f"{pkg}:id/btnTransferir"
-    """Button: Ação rápida Transferir"""
-
-    cartoes_button: str = f"{pkg}:id/btnCartoes"
-    """Button: Ação rápida Cartões"""
-
-    quick_actions_grid: str = f"{pkg}:id/gridQuickActions"
-    """GridLayout: Container do grid 2x2"""
+    # --- Ações Rápidas (Bottom Navigation - 5 abas) ---
+    # As "ações rápidas" principais são as abas do bottom nav
+    quick_actions_grid: str = f"{pkg}:id/bottomNav"
+    """FrameLayout: Container da navegação inferior (ações rápidas principais)"""
 
     # --- Cards Laterais ---
-    credit_card_card: str = f"{pkg}:id/cardCartaoCredito"
-    """MaterialCardView: Card Cartão de Crédito"""
+    credit_card_card: str = f"{pkg}:id/cvBalance"
+    """CardView: Mesmo container do saldo (layout compartilhado)"""
 
-    investments_card: str = f"{pkg}:id/cardInvestimentos"
-    """MaterialCardView: Card Investimentos"""
+    investments_card: str = "text=Investimentos"
+    """Card Investimentos (por texto)"""
 
     # --- Últimas Movimentações ---
-    transactions_label: str = f"{pkg}:id/tvTransactionsLabel"
+    transactions_label: str = "text=Últimas Movimentações"
     """TextView: 'Últimas Movimentações'"""
 
     transactions_list: str = f"{pkg}:id/rvTransactions"
@@ -139,23 +130,30 @@ class HomeSelectors:
     """ViewHolder: Item individual da lista"""
 
     # --- Bottom Navigation (Fixa no painel direito) ---
-    nav_inicio: str = f"{pkg}:id/navInicio"
+    nav_inicio: str = f"{pkg}:id/nav_home"
     """NavigationItem: Início (ícone casa)"""
 
-    nav_pix: str = f"{pkg}:id/navPix"
+    nav_pix: str = f"{pkg}:id/nav_pix"
     """NavigationItem: Pix (ícone QR/code)"""
 
-    nav_cartoes: str = f"{pkg}:id/navCartoes"
+    nav_cartoes: str = f"{pkg}:id/nav_cards"
     """NavigationItem: Cartões (ícone cartão)"""
 
-    nav_investir: str = f"{pkg}:id/navInvestir"
+    nav_investir: str = f"{pkg}:id/nav_invest"
     """NavigationItem: Investir (ícone gráfico)"""
 
-    nav_menu: str = f"{pkg}:id/navMenu"
-    """NavigationItem: Menu (ícone hamburger/mais)"""
+    nav_emprestimos: str = f"{pkg}:id/nav_loans"
+    """NavigationItem: Empréstimos (ícone dinheiro)"""
 
-    bottom_navigation: str = f"{pkg}:id/bottomNavigation"
-    """BottomNavigationView: Container da navegação inferior"""
+    bottom_navigation: str = f"{pkg}:id/bottomNav"
+    """FrameLayout: Container da navegação inferior"""
+
+    # --- Fallback seletores por texto (para quando resource-id não funciona) ---
+    nav_pix_by_text: str = "text=Pix"
+    nav_cartoes_by_text: str = "text=Cartões"
+    nav_investir_by_text: str = "text=Investir"
+    nav_emprestimos_by_text: str = "text=Empréstimos"
+    nav_inicio_by_text: str = "text=Início"
 
     # --- Seletores Alternativos (fallback) ---
     logout_by_unicode: str = "⏻"

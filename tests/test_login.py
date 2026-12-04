@@ -31,7 +31,7 @@ class TestLoginValido:
 
         # Validações Home
         home.assert_is_displayed()
-        home.assert_balance_visible(EXPECTED.balance_amount)
+        home.assert_balance_visible(EXPECTED.balance)
         home.assert_quick_actions_visible()
         home.assert_bottom_nav_visible()
         home.assert_toolbar_logout_visible()

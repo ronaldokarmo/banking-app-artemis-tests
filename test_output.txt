@@ -1,0 +1,107 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.10, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\ronal\AppData\Local\Programs\Python\Python314\python.exe
+cachedir: .pytest_cache
+metadata: {'Python': '3.14.10', 'Platform': 'Windows-11-10.0.26300-SP0', 'Packages': {'pytest': '9.2.0', 'pluggy': '1.7.0'}, 'Plugins': {'allure-pytest': '2.16.2', 'anyio': '4.16.0', 'platformdirs': '4.14.9', 'asyncio': '1.5.0', 'html': '4.2.0', 'metadata': '3.1.1', 'timeout': '2.4.0', 'xdist': '3.8.0'}, 'JAVA_HOME': 'C:\\Program Files\\Microsoft\\jdk-17.0.21.103-hotspot'}
+rootdir: H:\Projetos\fcc-claude\mobile\banking-app\tests\artemis
+configfile: pytest.ini (WARNING: ignoring pytest config in pyproject.toml!)
+plugins: allure-pytest-2.16.2, anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0, html-4.2.0, metadata-3.1.1, timeout-2.4.0, xdist-3.8.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+timeout: 120.0s
+timeout method: thread
+timeout func_only: False
+collecting ... collected 1 item
+
+tests/test_home.py::TestHomeBottomNav::test_navega_aba_bottom_nav[pix] ERROR [100%]
+============================================================
+Sessão de testes finalizada - Exit status: 1
+============================================================
+
+
+=================================== ERRORS ====================================
+_____ ERROR at setup of TestHomeBottomNav.test_navega_aba_bottom_nav[pix] _____
+
+fixturedef = <FixtureDef argname='logged_in_home' scope='function' baseid=''>
+request = <SubRequest 'logged_in_home' for <Function test_navega_aba_bottom_nav[pix]>>
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_fixture_setup(fixturedef: FixtureDef, request) -> object | None:
+        if (
+            fixturedef.argname == "event_loop_policy"
+            and fixturedef.func.__module__ != __name__
+        ):
+            warnings.warn(
+                PytestDeprecationWarning(_EVENT_LOOP_POLICY_FIXTURE_DEPRECATION_WARNING),
+            )
+        asyncio_mode = _get_asyncio_mode(request.config)
+        if not _is_asyncio_fixture_function(fixturedef.func):
+            if asyncio_mode == Mode.STRICT:
+                # Ignore async fixtures without explicit asyncio mark in strict mode
+                # This applies to pytest_trio fixtures, for example
+                return (yield)
+            if not _is_coroutine_or_asyncgen(fixturedef.func):
+>               return (yield)
+                        ^^^^^
+
+C:\Users\ronal\AppData\Local\Programs\Python\Python314\Lib\site-packages\pytest_asyncio\plugin.py:936: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+login_screen = <screens.login_screen.LoginScreen object at 0x000002989415E7B0>
+
+    @pytest.fixture(scope="function")
+    def logged_in_home(login_screen: LoginScreen) -> Generator[HomeScreen, None, None]:
+        """HomeScreen já logada com usuário válido.
+    
+        Faz login via Screen Object e retorna HomeScreen pronta para uso.
+        Cleanup: faz logout ao final.
+        """
+>       home = login_screen.login_with_credentials(VALID_USER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+fixtures\conftest.py:163: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <screens.login_screen.LoginScreen object at 0x000002989415E7B0>
+credentials = Credentials(cpf='123.456.789-00', password='1234', description='Usuário demo padrão do BankingApp', scenario=<TestScenario.VALID_LOGIN: 'valid_login'>)
+
+    def login_with_credentials(self, credentials: Credentials) -> HomeScreen:
+        """Flow de login usando objeto Credentials"""
+>       return self.login(credentials.cpf, credentials.password)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+screens\login_screen.py:98: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <screens.login_screen.LoginScreen object at 0x000002989415E7B0>
+cpf = '123.456.789-00', password = '1234'
+
+    def login(self, cpf: str, password: str) -> HomeScreen:
+        """Flow completo de login - retorna HomeScreen"""
+>       return self.enter_cpf(cpf).enter_password(password).tap_enter()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+screens\login_screen.py:94: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <screens.login_screen.LoginScreen object at 0x000002989415E7B0>
+
+    def tap_enter(self) -> HomeScreen:
+        """Clica no botão ENTRAR (painel direito, grande vertical) e navega para Home"""
+        self.click(self.locators.enter_button)
+        from screens.home_screen import HomeScreen
+        from screens.elements import home as home_elements
+        from utils.wait_helpers import DefaultTimeouts
+        # Aguarda elemento da Home aparecer para garantir navegação completa
+        home = HomeScreen(self.driver)
+>       home.wait_for_element(home_elements.balance_amount, DefaultTimeouts.SCREEN_TRANSITION)
+                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: type object 'DefaultTimeouts' has no attribute 'SCREEN_TRANSITION'
+
+screens\login_screen.py:89: AttributeError
+---------------------------- Captured stdout setup ----------------------------
+\n[OK] Device L3AXB601B0748ZL conectado e autorizado\n\n\U0001f4f1 Device conectado: {'serial': 'L3AXB601B0748ZL', 'model': 'ASUS_A001D', 'manufacturer': 'asus', 'android_version': '9', 'api_level': '28', 'abi': 'arm64-v8a'}
+============================ slowest 10 durations =============================
+7.57s setup    tests/test_home.py::TestHomeBottomNav::test_navega_aba_bottom_nav[pix]
+0.00s teardown tests/test_home.py::TestHomeBottomNav::test_navega_aba_bottom_nav[pix]
+=========================== short test summary info ===========================
+ERROR tests/test_home.py::TestHomeBottomNav::test_navega_aba_bottom_nav[pix] - AttributeError: type object 'DefaultTimeouts' has no attribute 'SCREEN_TRANSITION'
+============================== 1 error in 7.75s ===============================
