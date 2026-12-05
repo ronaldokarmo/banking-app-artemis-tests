@@ -373,15 +373,15 @@ class BaseScreen(ABC):
         return self
 
     def restart_app(self, activity: str | None = None) -> "BaseScreen":
-        """Reinicia app na activity especificada"""
-        import subprocess
+        """Reinicia app na activity especificada usando driver uiautomator2 (respeita device serial)"""
         current = self.driver.app_current()
         pkg = current.get('package', '')
         act = activity or self.config.activity_name
         if pkg:
-            subprocess.run(['adb', 'shell', 'am', 'force-stop', pkg], capture_output=True)
+            # Usa driver.app_stop/start que respeita o device serial da conexão
+            self.driver.app_stop(pkg)
             time.sleep(1)
-            subprocess.run(['adb', 'shell', 'am', 'start', '-n', f'{pkg}/{act}'], capture_output=True)
+            self.driver.app_start(pkg, activity=act)
             time.sleep(3)
             self.wait_for_screen_load()
         return self
@@ -448,16 +448,16 @@ class BaseScreen(ABC):
             return self
 
         # Verifica se está na tela de login (procura elementos de login)
-        # Campo CPF é específico da tela de login
-        cpf_field = self.driver(resourceId=f"{our_package}:id/etCpf")
+        # Campo CPF é específico da tela de login - usa texto/hint pois resource-id não existe no emulador
+        cpf_field = self.driver(text="CPF / Nome de Usuário")
         if cpf_field.exists:
             # Já está na tela de login
             return self
 
         # Verifica se está na home (procura elementos de home)
-        # Botão logout no toolbar ou saldo são específicos da home
-        logout_button = self.driver(resourceId=f"{our_package}:id/btnLogout")
-        balance_amount = self.driver(resourceId=f"{our_package}:id/tvBalanceAmount")
+        # Botão logout no toolbar ou saldo são específicos da home - usa texto/unicode
+        logout_button = self.driver(text="⏻")
+        balance_amount = self.driver(textContains="R$")
 
         if logout_button.exists or balance_amount.exists:
             # Está na home - tenta logout

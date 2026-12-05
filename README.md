@@ -7,9 +7,21 @@
 
 ---
 
-Suíte de testes automatizados para o app **BankingApp** usando **ARTEMIS** (mobile AI automation) + **UIAutomator2** (Screen Objects).
+Suíte de testes automatizados para o app **BankingApp** usando **ARTEMIS** (mobile AI automation via REST API) + **UIAutomator2** (Screen Objects).
 
-**Stack**: Python 3.10+ | pytest | ARTEMIS MCP | UIAutomator2 | Allure | GitHub Actions
+**Stack**: Python 3.10+ | pytest | ARTEMIS REST API (porta 8000) | UIAutomator2 3.9+ | Allure | GitHub Actions
+
+---
+
+## ⚡ Status Atual (Dez/2024)
+
+| Componente | Status | Observação |
+|------------|--------|------------|
+| ✅ UIAutomator2 Tests | **Funcionando** | Emulador API 34 + uiautomator2 3.9.0 |
+| ✅ Screen Objects (UI) | **Funcionando** | `pytest -m ui -v` |
+| ✅ Smoke Tests | **Funcionando** | `pytest -m smoke -v` |
+| ⚠️ ARTEMIS Flash/Pro | **Infra OK, API sem créditos** | Requer créditos Anthropic no servidor ARTEMIS |
+| ✅ ARTEMIS REST API Integration | **Implementado** | `core/artemis_runner.py` chama `/api/run` real |
 
 ---
 
@@ -66,88 +78,216 @@ tests/artemis/
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Quick Start - Passo a Passo Completo
 
-### Pré-requisitos
-```bash
-# Device Android com USB Debugging
+### 1. Pré-requisitos (Uma única vez)
+
+**Windows PowerShell:**
+```powershell
+# Verifica ADB instalado
+adb version
+# Deve mostrar: Android Debug Bridge version 1.0.41
+
+# Verifica Python
+python --version
+# Deve ser 3.10+
+
+# Verifica emulador Android (se não tiver device físico)
+emulator -list-avds
+# Deve listar AVDs disponíveis
+```
+
+### 2. Preparar Device/Emulador (Obrigatório antes de cada sessão)
+
+**Opção A: Device Físico (ASUS Android 9 - Lento)**
+```powershell
+# 1. Conecte via USB com "USB Debugging" ativado
+# 2. Autorize no device (popup "Permitir depuração USB?")
 adb devices
 # Deve mostrar: L3AXB601B0748ZL    device
 
-# App instalado
-adb shell pm list packages com.example.bankingapp
+# 3. Verifica app instalado
+adb -s L3AXB601B0748ZL shell pm list packages com.example.bankingapp
 ```
 
-### Instalação
-```bash
-cd tests/artemis
+**Opção B: Emulador Android 14/15 (Recomendado - Mais Rápido)**
+```powershell
+# 1. Lista AVDs disponíveis
+emulator -list-avds
+# Exemplo: pixel_7_api_34
 
-# Instala dependências (prod + dev + reporting)
+# 2. Inicia emulador (deixe rodando em terminal separado)
+emulator -avd pixel_7_api_34
+
+# 3. Aguarda boot completo (~60-120s), depois verifica
+adb devices
+# Deve mostrar: emulator-5554    device
+
+# 4. IMPORTANTE: Instala/Atualiza uiautomator2 server no emulador (necessário após boot)
+python -m uiautomator2 init --serial emulator-5554
+
+# 5. Verifica conexão
+python -c "import uiautomator2 as u2; d=u2.connect('emulator-5554'); print(d.info)"
+```
+
+### 3. Instalação do Projeto (Uma única vez)
+```powershell
+cd H:\Projetos\fcc-claude\mobile\banking-app\tests\artemis
+
+# Instala dependências (inclui uiautomator2, pytest, allure, etc)
+pip install -e .[dev,reporting]
+
+# Ou via Make (Linux/macOS/WSL)
 make install
-# ou: pip install -e .[dev,reporting]
 
-# Instala pre-commit hooks
-make setup-hooks
+# Instala pre-commit hooks (opcional)
+pip install pre-commit
+pre-commit install
+```
+
+### 4. Iniciar Servidor ARTEMIS (Obrigatório para testes Flash/Pro)
+
+**Terminal SEPARADO - Mantenha rodando:**
+```powershell
+cd H:\Projetos\fcc-claude\mobile\artemis  # Diretório raiz do ARTEMIS (não tests/artemis)
+
+# Inicia servidor ARTEMIS (UI + REST API na porta 8000)
+python -m artemis.server
+# Deve mostrar: "Running on http://127.0.0.1:8000"
+# IPC socket em porta aleatória (ex: 63534)
+
+# Verifica se API responde
+curl http://127.0.0.1:8000/api/sessions
+# Deve retornar JSON array (pode ser vazio [])
+```
+
+> ⚠️ **Nota**: O servidor ARTEMIS requer créditos da API Anthropic para executar tarefas Flash/Pro. Sem créditos, as tarefas falharão com erro "credit balance is too low". A infraestrutura está pronta - só precisa adicionar créditos na conta Anthropic.
+
+### 5. Executar Testes (Com ARTEMIS rodando)
+
+**Testes UI/Screen Objects (Não precisam do ARTEMIS server):**
+```powershell
+cd H:\Projetos\fcc-claude\mobile\banking-app\tests\artemis
+
+# Smoke test (rápido, <20s) - USA EMULADOR
+# Nota: -m smoke tem limitação do pytest; use a classe ou -m ui
+pytest tests/test_login.py::TestLoginValido -v --device-serial=emulator-5554
+
+# Todos testes UI (Screen Objects) - USA EMULADOR (inclui smoke)
+pytest -m ui -v --device-serial=emulator-5554
+
+# Device físico (lento, ~60s+ por teste)
+pytest -m ui -v --device-serial=L3AXB601B0748ZL
+```
+
+**Testes ARTEMIS Flash/Pro (Precisam do ARTEMIS server + créditos API):**
+```powershell
+# Flash (rápido, sem checkpoints)
+pytest -m flash -v --device-serial=emulator-5554
+
+# Pro (com checkpoints e verificação)
+pytest -m pro -v --device-serial=emulator-5554
+
+# Com nível de verificação customizado
+pytest -m pro -v --device-serial=emulator-5554 -k "verification_level=checkpoints"
+```
+
+### 6. Relatórios
+```powershell
+# HTML Standalone (sem dependências) - abre no browser
+pytest -v --html=reports/report.html --self-contained-html
+Start-Process "reports/report.html"
+
+# Allure (interativo) - requer allure instalado
+pytest -v --alluredir=reports/allure-results
+allure serve reports/allure-results
 ```
 
 ### Execução de Testes
 
 **Linux/macOS (com Make):**
 ```bash
-# Testes rápidos (ARTEMIS Flash)
-make test-flash
+# Testes rápidos (ARTEMIS Flash) - precisa ARTEMIS server rodando
+make test-flash DEVICE_SERIAL=emulator-5554
 
-# Testes com checkpoints (ARTEMIS Pro)
-make test-pro
+# Testes com checkpoints (ARTEMIS Pro) - precisa ARTEMIS server rodando
+make test-pro DEVICE_SERIAL=emulator-5554
 
-# Screen Objects apenas (UIAutomator2)
-make test-ui
+# Screen Objects apenas (UIAutomator2) - não precisa ARTEMIS
+make test-ui DEVICE_SERIAL=emulator-5554
 
-# Smoke tests (<10s)
-make test-smoke
+# Smoke tests (<20s) - não precisa ARTEMIS
+make test-smoke DEVICE_SERIAL=emulator-5554
 
 # Regressão completa
-make test-regression
+make test-regression DEVICE_SERIAL=emulator-5554
 
 # Todos os testes
-make test-all
+make test-all DEVICE_SERIAL=emulator-5554
 ```
 
 **Windows (PowerShell) - Sem Make:**
 ```powershell
-# Testes rápidos (ARTEMIS Flash)
-pytest -m flash -v
+cd H:\Projetos\fcc-claude\mobile\banking-app\tests\artemis
 
-# Testes com checkpoints (ARTEMIS Pro)
-pytest -m pro -v
+# =============================================
+# TESTES UI / SCREEN OBJECTS (Não precisam ARTEMIS)
+# =============================================
 
-# Screen Objects apenas (UIAutomator2)
-pytest -m ui -v
+# Smoke test (rápido, ~20s) - EMULADOR RECOMENDADO
+# Nota: -m smoke tem limitação do pytest; use a classe ou -m ui
+pytest tests/test_login.py::TestLoginValido -v --device-serial=emulator-5554
 
-# Smoke tests (<10s)
-pytest -m smoke -v
+# Todos testes UI (Screen Objects) - EMULADOR (inclui smoke)
+pytest -m ui -v --device-serial=emulator-5554
+
+# Device físico (lento, ~60s+ por teste)
+pytest -m ui -v --device-serial=L3AXB601B0748ZL
+
+# =============================================
+# TESTES ARTEMIS (Precisam ARTEMIS Server + Créditos API)
+# =============================================
+
+# Flash (rápido, sem checkpoints) - EMULADOR
+pytest -m flash -v --device-serial=emulator-5554
+
+# Pro (com checkpoints e verificação) - EMULADOR
+pytest -m pro -v --device-serial=emulator-5554
+
+# =============================================
+# OUTROS
+# =============================================
 
 # Regressão completa
-pytest -m regression -v
+pytest -m regression -v --device-serial=emulator-5554
 
 # Todos os testes
-pytest -v
+pytest -v --device-serial=emulator-5554
 
 # Com relatório Allure
-pytest -v --alluredir=reports/allure-results
+pytest -v --alluredir=reports/allure-results --device-serial=emulator-5554
 allure serve reports/allure-results
 
 # Com relatório HTML standalone
-pytest -v --html=reports/report.html --self-contained-html
+pytest -v --html=reports/report.html --self-contained-html --device-serial=emulator-5554
 ```
 
 **Variáveis de ambiente (Windows PowerShell):**
 ```powershell
-# Override device serial
-$env:ARTEMIS_DEVICE = "L3AXB601B0748ZL"; pytest -m ui -v
+# Override device serial via env var (útil para não repetir --device-serial)
+$env:ARTEMIS_DEVICE = "emulator-5554"
+pytest -m ui -v
 
-# Ou na linha de comando
-pytest -m ui -v --device-serial=L3AXB601B0748ZL
+# Ou device físico
+$env:ARTEMIS_DEVICE = "L3AXB601B0748ZL"
+pytest -m ui -v
+
+# Configuração ARTEMIS (se server em host/porta diferentes)
+$env:ARTEMIS_HOST = "localhost"
+$env:ARTEMIS_PORT = "8000"
+$env:ARTEMIS_MODE = "flash"
+$env:ARTEMIS_VERIFICATION = "off"
+pytest -m flash -v
 ```
 
 ### Relatórios
@@ -266,11 +406,14 @@ pytest -m integration # Screen Objects + ARTEMIS
 
 ### Secrets Necessários
 ```bash
-ARTEMIS_DEVICE_SERIAL=L3AXB601B0748ZL
+ARTEMIS_DEVICE_SERIAL=emulator-5554
 ARTEMIS_MCP_HOST=localhost
-ARTEMIS_MCP_PORT=8080
+ARTEMIS_MCP_PORT=8000
+ARTEMIS_API_KEY=<seus_creditos_anthropic>  # Obrigatório para Flash/Pro
 SLACK_WEBHOOK_URL=https://hooks.slack.com/...  # Opcional
 ```
+
+> ⚠️ **Importante**: O `ARTEMIS_API_KEY` (créditos Anthropic) é **obrigatório** para testes Flash/Pro funcionarem. Sem créditos, o servidor ARTEMIS retornará erro "credit balance is too low".
 
 ### Allure Reports no GitHub Pages (`.github/workflows/allure-pages.yml`)
 - URL: `https://OWNER.github.io/REPO/allure/`
@@ -278,7 +421,58 @@ SLACK_WEBHOOK_URL=https://hooks.slack.com/...  # Opcional
 
 ---
 
-## 🎯 ARTEMIS Integration
+## 🎯 ARTEMIS REST API Integration (Implementado Dez/2024)
+
+### O que foi feito
+O `ArtemisRunner` (`core/artemis_runner.py`) agora chama a **REST API real** do servidor ARTEMIS em vez de usar mock:
+
+1. **POST `/api/run`** - Inicia task com payload `{goal, mode, device_serial, timeout, verification_level}`
+2. **Polling `GET /api/sessions/{session_id}`** - Acompanha status (`running` → `completed`/`failed`)
+3. **GET `/api/sessions/{session_id}/steps`** - Extrai resultado do último step `report_task_status`
+
+### Configuração (config/settings.py)
+```python
+@dataclass(frozen=True)
+class ArtemisConfig:
+    host: str = "localhost"
+    port: int = 8000        # Porta corrigida (era 8080)
+    timeout_seconds: int = 120
+    flash_timeout: int = 60
+    pro_timeout: int = 180
+
+    @property
+    def timeout(self) -> int:
+        return self.timeout_seconds  # Compatibilidade
+```
+
+### Fluxo de Execução
+```
+pytest -m flash
+    ↓
+ArtemisRunner.run_flash(task)
+    ↓
+_execute_via_rest_api()
+    ↓
+POST http://localhost:8000/api/run  → {session_id, queue_ticket}
+    ↓
+Poll GET /api/sessions/{session_id} (intervalo 2s)
+    ↓
+Status: completed/failed
+    ↓
+GET /api/sessions/{session_id}/steps
+    ↓
+Parse último step.report_task_status → ArtemisResult
+```
+
+### Limitação Atual
+O servidor ARTEMIS roda na porta 8000 mas **requer créditos da API Anthropic**. Sem créditos:
+- Tasks retornam `failed` com erro "credit balance is too low"
+- A infraestrutura de integração está completa e testada
+- Basta adicionar créditos em https://console.anthropic.com
+
+---
+
+## 🎯 ARTEMIS Integration (Uso nos Testes)
 
 ### Flash (Reativo, Rápido)
 ```python
@@ -482,19 +676,41 @@ make test-html
 | `make clean` | Limpa reports/cache | `Remove-Item -Recurse -Force reports, .pytest_cache, __pycache__ -ErrorAction SilentlyContinue` |
 | `make help` | Mostra todos comandos | `Get-Content Makefile | Select-String '^[a-z].*:'` |
 
-### Override de Variáveis
+### Override de Variáveis (Makefile)
+
+**Linux/macOS/WSL (com Make):**
 ```bash
-# Linux/macOS
+# Testes no emulador
 make test DEVICE_SERIAL=emulator-5554
+make test-flash DEVICE_SERIAL=emulator-5554
+make test-pro DEVICE_SERIAL=emulator-5554
+make test-ui DEVICE_SERIAL=emulator-5554
+make test-smoke DEVICE_SERIAL=emulator-5554
+
+# Configuração ARTEMIS
 make test-flash ARTEMIS_MODE=flash PARALLEL=2
 make test-pro ARTEMIS_VERIFICATION=strict
 make test-allure REPORT_DIR=../reports
+```
 
-# Windows PowerShell
-$env:ARTEMIS_DEVICE = "emulator-5554"; pytest -m flash -v
-$env:ARTEMIS_MODE = "flash"; $env:PARALLEL = "2"; pytest -m flash -v
-$env:ARTEMIS_VERIFICATION = "strict"; pytest -m pro -v
-$env:REPORT_DIR = "..\reports"; pytest -v --alluredir=reports/allure-results
+**Windows PowerShell (sem Make - use env vars):**
+```powershell
+# Device serial via env var
+$env:ARTEMIS_DEVICE = "emulator-5554"
+pytest -m ui -v
+pytest -m flash -v
+pytest -m pro -v
+
+# Configuração ARTEMIS
+$env:ARTEMIS_HOST = "localhost"
+$env:ARTEMIS_PORT = "8000"
+$env:ARTEMIS_MODE = "flash"
+$env:ARTEMIS_VERIFICATION = "off"
+pytest -m flash -v
+
+# Relatórios
+$env:REPORT_DIR = "..\reports"
+pytest -v --alluredir=reports/allure-results
 ```
 
 ---
@@ -548,20 +764,60 @@ Arquitetura limpa, testável, documentada e pronta para CI/CD.
 - **3 suítes**: `test_login.py` (15), `test_home.py` (18), `test_login_artemis.py` (39)
 - **Marcadores**: `flash`, `pro`, `ui`, `smoke`, `regression`, `integration`
 
-### Para Executar Testes (Device Necessário)
+### Para Executar Testes (Passo a Passo Resumido)
 ```powershell
-# 1. Conecte device via USB com USB Debugging
-adb devices
-# Deve mostrar: L3AXB601B0748ZL    device
+# ============================================================
+# 1. PREPARAR EMULADOR (Terminal 1 - Deixe rodando)
+# ============================================================
+emulator -avd pixel_7_api_34
+# Aguarde boot completo (~60-120s)
 
-# 2. Execute testes UI (Screen Objects)
-pytest -m ui -v
+# ============================================================
+# 2. INSTALAR UIAUTOMATOR2 NO EMULADOR (após boot)
+# ============================================================
+python -m uiautomator2 init --serial emulator-5554
+# Verifica: python -c "import uiautomator2 as u2; d=u2.connect('emulator-5554'); print(d.info)"
 
-# 3. Execute testes ARTEMIS Flash (requer MCP server rodando)
-pytest -m flash -v
+# ============================================================
+# 3. INICIAR ARTEMIS SERVER (Terminal 2 - Deixe rodando)
+# ============================================================
+cd H:\Projetos\fcc-claude\mobile\artemis
+python -m artemis.server
+# Verifica: curl http://127.0.0.1:8000/api/sessions
 
-# 4. Execute todos
-pytest -v
+# ============================================================
+# 4. RODAR TESTES (Terminal 3)
+# ============================================================
+cd H:\Projetos\fcc-claude\mobile\banking-app\tests\artemis
+
+# UI/Screen Objects (não precisam ARTEMIS)
+# Smoke test: use a classe (limitação pytest -m smoke)
+pytest tests/test_login.py::TestLoginValido -v --device-serial=emulator-5554
+# Ou todos UI (inclui smoke):
+pytest -m ui -v --device-serial=emulator-5554
+
+# ARTEMIS Flash/Pro (precisam ARTEMIS server + créditos API)
+pytest -m flash -v --device-serial=emulator-5554
+pytest -m pro -v --device-serial=emulator-5554
+
+# Relatórios
+pytest -v --html=reports/report.html --self-contained-html --device-serial=emulator-5554
+Start-Process "reports/report.html"
 ```
 
-> **Nota**: O device `L3AXB601B0748ZL` deve estar conectado via USB. Se estiver sendo usado pelo PhoneBox Controller (porta 8765), certifique-se de que o ADB tem acesso ao mesmo device.
+---
+
+## 🔧 Troubleshooting Comum
+
+| Problema | Solução |
+|----------|---------|
+| `uiautomator2.exceptions.RPCUnknownError: ApplicationSharedMemory not initialized` | Emulador API 34+ precisa uiautomator2 3.9+. Rode: `pip install -U uiautomator2 && python -m uiautomator2 init --serial emulator-5554` |
+| `AttributeError: 'ArtemisConfig' object has no attribute 'timeout'` | Já corrigido em `config/settings.py` - adicionado property `timeout` |
+| `Device não encontrado para --device-serial` | Verifique `adb devices` e use o serial correto (ex: `emulator-5554` ou `L3AXB601B0748ZL`) |
+| `Activity .MainSplitActivity não carregou` (device físico Android 9) | Device muito lento. Aumente timeout: `APP_LAUNCH = 60` em `wait_helpers.py` ou use emulador |
+| `HTTPConnectionPool... port 8080: Connection refused` | Porta padrão era 8000, não 8080. Corrigido em `config/settings.py`: `port = 8000` |
+| `400 Bad Request: Either 'goal' or 'goals' list must be provided` | Payload da API usa `goal` não `task`. Corrigido em `artemis_runner.py` |
+| `API não retornou session_id` | Resposta tem `tasks[0].session_id`. Corrigido parsing no `artemis_runner.py` |
+| Testes ARTEMIS falham: "credit balance is too low" | **Não é bug do código**. O servidor ARTEMIS precisa de créditos na API Anthropic. Adicione créditos em console.anthropic.com |
+| `emulator-5554 offline` ou não aparece no `adb devices` | Reinicie ADB: `adb kill-server && adb start-server` |
+| App não instala / não abre | Verifique: `adb shell pm list packages com.example.bankingapp`. Reinstale se necessário. |

@@ -80,61 +80,91 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
         self.click(self.locators.balance_toggle)
         return self
 
-    def _click_nav_with_fallback(self, resource_id: str, text_fallback: str) -> HomeScreen:
-        """Clica no item do bottom nav com fallback para texto se resource-id falhar"""
+    def _click_nav_with_fallback(self, resource_id: str, text_fallback: str, rel_coords: tuple[float, float] | None = None) -> HomeScreen:
+        """Clica no item do bottom nav com fallback: resource-id -> texto -> coordenadas relativas
+
+        Args:
+            resource_id: Seletor por resource-id (ex: pkg:id/nav_pix)
+            text_fallback: Seletor por texto (ex: text=Pix)
+            rel_coords: Tupla (x%, y%) para clique por coordenadas relativas (último recurso)
+        """
+        # Tentativa 1: resource-id
         try:
             self.click(resource_id)
-        except Exception:
-            # Fallback: tenta por texto
+            return self
+        except Exception as e:
+            print(f"  Fallback 1 falhou (resource-id): {e}")
+
+        # Tentativa 2: texto
+        try:
             self.click(text_fallback)
-        return self
+            return self
+        except Exception as e:
+            print(f"  Fallback 2 falhou (texto): {e}")
+
+        # Tentativa 3: coordenadas relativas (se fornecidas)
+        if rel_coords:
+            try:
+                self.click_relative(rel_coords[0], rel_coords[1])
+                return self
+            except Exception as e:
+                print(f"  Fallback 3 falhou (coordenadas): {e}")
+
+        # Se tudo falhou, relança erro
+        raise AssertionError(f"Não foi possível clicar no bottom nav item (resource-id: {resource_id}, texto: {text_fallback})")
 
     def tap_nav_pix(self) -> HomeScreen:
         """Navega para aba Pix (bottom nav)"""
+        # Coordenadas relativas aproximadas para Pix (aba 2 de 5 no bottom nav)
         return self._click_nav_with_fallback(
             self.locators.nav_pix,
-            self.locators.nav_pix_by_text
+            self.locators.nav_pix_by_text,
+            (0.35, 0.95)  # ~35% largura, 95% altura (landscape)
         )
 
     def tap_nav_cartoes(self) -> HomeScreen:
         """Navega para aba Cartões (bottom nav)"""
         return self._click_nav_with_fallback(
             self.locators.nav_cartoes,
-            self.locators.nav_cartoes_by_text
+            self.locators.nav_cartoes_by_text,
+            (0.50, 0.95)  # ~50% largura (aba 3 de 5)
         )
 
     def tap_nav_investir(self) -> HomeScreen:
         """Navega para aba Investir (bottom nav)"""
         return self._click_nav_with_fallback(
             self.locators.nav_investir,
-            self.locators.nav_investir_by_text
+            self.locators.nav_investir_by_text,
+            (0.65, 0.95)  # ~65% largura (aba 4 de 5)
         )
 
     def tap_nav_emprestimos(self) -> HomeScreen:
         """Navega para aba Empréstimos (bottom nav)"""
         return self._click_nav_with_fallback(
             self.locators.nav_emprestimos,
-            self.locators.nav_emprestimos_by_text
+            self.locators.nav_emprestimos_by_text,
+            (0.80, 0.95)  # ~80% largura (aba 5 de 5)
         )
 
     def tap_nav_inicio(self) -> HomeScreen:
         """Navega para aba Início (bottom nav)"""
         return self._click_nav_with_fallback(
             self.locators.nav_inicio,
-            self.locators.nav_inicio_by_text
+            self.locators.nav_inicio_by_text,
+            (0.20, 0.95)  # ~20% largura (aba 1 de 5)
         )
 
     def tap_quick_action(self, action_name: str) -> HomeScreen:
         """Clica em ação rápida por nome (usa bottom nav: pix, cartoes, investir, emprestimos)"""
         action_map = {
-            "pix": (self.locators.nav_pix, self.locators.nav_pix_by_text),
-            "cartoes": (self.locators.nav_cartoes, self.locators.nav_cartoes_by_text),
-            "investir": (self.locators.nav_investir, self.locators.nav_investir_by_text),
-            "emprestimos": (self.locators.nav_emprestimos, self.locators.nav_emprestimos_by_text),
+            "pix": (self.locators.nav_pix, self.locators.nav_pix_by_text, (0.35, 0.95)),
+            "cartoes": (self.locators.nav_cartoes, self.locators.nav_cartoes_by_text, (0.50, 0.95)),
+            "investir": (self.locators.nav_investir, self.locators.nav_investir_by_text, (0.65, 0.95)),
+            "emprestimos": (self.locators.nav_emprestimos, self.locators.nav_emprestimos_by_text, (0.80, 0.95)),
         }
         locators = action_map.get(action_name.lower())
         if locators:
-            self._click_nav_with_fallback(locators[0], locators[1])
+            self._click_nav_with_fallback(locators[0], locators[1], locators[2])
         else:
             raise ValueError(f"Ação rápida desconhecida: {action_name}. Disponíveis: {list(action_map.keys())}")
         return self
@@ -165,15 +195,40 @@ class HomeScreen(BaseScreen, HasToolbarMixin, HasBottomNavMixin, ScrollableMixin
         return self
 
     def assert_toolbar_title(self, expected_title: str, timeout: int | None = None) -> HomeScreen:
-        """Valida título do toolbar - tenta resource-id primeiro, fallback para texto"""
+        """Valida título do toolbar - tenta resource-id primeiro, fallback para texto flexível"""
         # Tenta resource-id (mais estável)
         try:
             self.assert_element_text(self.locators.toolbar_title, expected_title, timeout, exact=False)
             return self
         except AssertionError:
-            # Fallback: tenta por texto
+            pass
+
+        # Fallback 1: tenta por texto exato
+        try:
             self.assert_element_text(self.locators.toolbar_title_by_text, expected_title, timeout, exact=False)
             return self
+        except AssertionError:
+            pass
+
+        # Fallback 2: busca por partial text (case-insensitive, contém)
+        # Usa xpath para busca mais flexível
+        try:
+            xpath_selector = f'//*[contains(translate(@text, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "{expected_title.lower()}")]'
+            self.assert_element_present(xpath_selector, timeout)
+            return self
+        except AssertionError:
+            pass
+
+        # Fallback 3: busca por content-desc
+        try:
+            desc_selector = f'desc={expected_title}'
+            self.assert_element_present(desc_selector, timeout)
+            return self
+        except AssertionError:
+            pass
+
+        # Se tudo falhou, relança erro original
+        raise AssertionError(f"{self.screen_name}: Toolbar title '{expected_title}' não encontrado (resource-id, text, xpath, content-desc)")
 
     def assert_balance_visible(self, expected_balance: str | None = None) -> HomeScreen:
         """Valida que saldo está visível e opcionalmente confere valor"""

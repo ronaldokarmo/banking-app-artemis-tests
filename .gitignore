@@ -1,0 +1,71 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv
+venv/
+env/
+ENV/
+.env
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# ruff
+.ruff_cache/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test artifacts
+screenshots/
+reports/
+traces/
+logs/
+allure-results/
+allure-report/
+
+# Build
+build/
+dist/
+*.egg-info/
+pip-wheel-metadata/
+
+# Environment files (sensitive)
+.env.local
+.env.*.local
+
+# ARTEMIS
+.traces/
+*.apk
+session_*.json
+sessions.json
+
+# Jupyter
+.ipynb_checkpoints/
+
+# mypy
+*.pyc
+*.pyo
+*.pyd
+
+# uv
+uv.lock

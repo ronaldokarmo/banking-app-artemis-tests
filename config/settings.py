@@ -27,13 +27,13 @@ class DeviceConfig:
 class AppConfig:
     """Configuração do app sob teste
 
-    Nota: App usa DUAS activities:
-    - MainSplitActivity: tela de login (split horizontal)
-    - HomeActivity: tela home/dashboard após login
+    Nota: App usa SINGLE ACTIVITY:
+    - MainSplitActivity: tela de login (split horizontal) E home/dashboard
+      A distinção login vs home é feita pelos elementos UI visíveis, não pela activity.
     """
     package: str = "com.example.bankingapp"
     login_activity: str = ".MainSplitActivity"
-    home_activity: str = ".HomeActivity"  # Activity separada após login
+    home_activity: str = ".MainSplitActivity"  # MESMA activity - single activity app
     # Para deep linking ou activities específicas
     # splash_activity: str = ".SplashActivity"
 
@@ -44,8 +44,16 @@ class ArtemisConfig:
     mode: str = os.getenv("ARTEMIS_MODE", "flash")  # "flash" | "pro"
     verification_level: str = os.getenv("ARTEMIS_VERIFICATION", "off")  # "off" | "final" | "checkpoints" | "strict"
     host: str = os.getenv("ARTEMIS_HOST", "localhost")
-    port: int = int(os.getenv("ARTEMIS_PORT", "8080"))
+    port: int = int(os.getenv("ARTEMIS_PORT", "8000"))
     timeout_seconds: int = int(os.getenv("ARTEMIS_TIMEOUT", "120"))
+    flash_timeout: int = int(os.getenv("ARTEMIS_FLASH_TIMEOUT", "60"))
+    pro_timeout: int = int(os.getenv("ARTEMIS_PRO_TIMEOUT", "180"))
+
+    # Propriedade de compatibilidade
+    @property
+    def timeout(self) -> int:
+        """Alias para timeout_seconds (compatibilidade)."""
+        return self.timeout_seconds
 
 
 @dataclass(frozen=True)

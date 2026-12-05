@@ -31,11 +31,11 @@ class LoginSelectors:
     """
     pkg = app.package
 
-    # --- Campos de Entrada (Painel Esquerdo) ---
-    cpf_field: str = f"{pkg}:id/etCpf"
+    # --- Campos de Entrada (Painel Esquerdo) - Usando texto/hint como primário (resource-ids não existem no emulador) ---
+    cpf_field: str = "text=CPF / Nome de Usuário"
     """EditText: CPF / Nome de Usuário (hint)"""
 
-    password_field: str = f"{pkg}:id/etPassword"
+    password_field: str = "text=Senha"
     """EditText: Senha (hint), com ícone de olho para toggle"""
 
     password_toggle: str = f"{pkg}:id/ivPasswordToggle"
@@ -48,21 +48,21 @@ class LoginSelectors:
     """TextView: Texto de erro 'Senha incorreta'"""
 
     # --- Botão de Ação (Painel Direito) ---
-    enter_button: str = f"{pkg}:id/btnLogin"
+    enter_button: str = "text=ENTRAR"
     """Button: ENTRAR (grande, vertical, azul marinho #001F3F)"""
 
     # --- Textos Informativos ---
-    welcome_title: str = f"{pkg}:id/tvWelcomeTitle"
+    welcome_title: str = "text=Bem-vindo ao Banco Horizonte"
     """TextView: 'Bem-vindo ao Banco Horizonte'"""
 
     welcome_subtitle: str = f"{pkg}:id/tvWelcomeSubtitle"
     """TextView: Texto secundário de boas-vindas"""
 
-    # --- Seletores Alternativos (fallback por texto/content-desc) ---
-    cpf_by_hint: str = "CPF / Nome de Usuário"
-    password_by_hint: str = "Senha"
-    enter_by_text: str = "ENTRAR"
-    enter_by_content_desc: str = "Botão entrar"
+    # --- Seletores Alternativos (fallback por resource-id, se existirem) ---
+    cpf_by_resource: str = f"{pkg}:id/etCpf"
+    password_by_resource: str = f"{pkg}:id/etPassword"
+    enter_by_resource: str = f"{pkg}:id/btnLogin"
+    welcome_by_resource: str = f"{pkg}:id/tvWelcomeTitle"
 
     # --- Coordenadas Relativas (FALLBACK - % da tela landscape 1920x1080) ---
     cpf_field_rel: tuple[float, float] = (0.15, 0.35)

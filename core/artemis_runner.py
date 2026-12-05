@@ -1,7 +1,7 @@
 """Artemis Runner - Wrapper Execução ARTEMIS Flash/Pro
 =======================================================
 
-Abstrai execução de tasks ARTEMIS via MCP tool `mobile_run_task`.
+Abstrai execução de tasks ARTEMIS via REST API (http://host:port/api/run).
 Coleta evidências: screenshots, traces, duração, checkpoints.
 
 Integração: Usado por fixtures `artemis_runner` e testes ARTEMIS.
@@ -15,7 +15,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import requests
+
 from config.settings import artemis, device, paths
+
 
 # =========================================================================
 # DATA CLASSES - Resultados Estruturados
@@ -64,7 +67,7 @@ class ArtemisResult:
 # =========================================================================
 
 class ArtemisRunner:
-    """Wrapper para executar tasks ARTEMIS via MCP tool `mobile_run_task`.
+    """Wrapper para executar tasks ARTEMIS via REST API.
 
     Suporta modos:
     - Flash: Reativo, rápido, sem planejamento
@@ -87,6 +90,7 @@ class ArtemisRunner:
         self.output_dir = output_dir or paths.traces
         self.host = host or artemis.host
         self.port = port or artemis.port
+        self.base_url = f"http://{self.host}:{self.port}"
         self.timeout_default = artemis.timeout
 
         # Garante diretórios
@@ -163,7 +167,7 @@ class ArtemisRunner:
         verification_level: str = "off",
         **kwargs
     ) -> ArtemisResult:
-        """Executa task via mobile_run_task MCP tool."""
+        """Executa task via REST API do ARTEMIS."""
         trace_id = f"{mode}_{int(time.time())}_{uuid.uuid4().hex[:8]}"
         self._last_trace_id = trace_id
         started_at = datetime.now().isoformat()
@@ -174,10 +178,8 @@ class ArtemisRunner:
         task_file.write_text(task, encoding="utf-8")
 
         try:
-            # Executa via MCP tool mobile_run_task
-            # NOTA: Em ambiente real, isso chamaria o MCP tool
-            # Aqui simulamos a estrutura de resposta esperada
-            result = self._execute_via_mcp(
+            # Executa via REST API
+            result = self._execute_via_rest_api(
                 task=task,
                 mode=mode,
                 device_serial=self.device_serial,
@@ -195,10 +197,12 @@ class ArtemisRunner:
 
             # Parse checkpoints se Pro
             checkpoints = []
-            if mode == "pro" and "checkpoints" in result:
-                checkpoints = [
-                    CheckpointResult(**cp) for cp in result["checkpoints"]
-                ]
+            if mode == "pro":
+                raw_checkpoints = result.get("checkpoints")
+                if raw_checkpoints:
+                    checkpoints = [
+                        CheckpointResult(**cp) for cp in raw_checkpoints
+                    ]
 
             return ArtemisResult(
                 success=result.get("success", False),
@@ -227,7 +231,7 @@ class ArtemisRunner:
                 finished_at=datetime.now().isoformat(),
             )
 
-    def _execute_via_mcp(
+    def _execute_via_rest_api(
         self,
         task: str,
         mode: str,
@@ -237,63 +241,164 @@ class ArtemisRunner:
         trace_id: str,
         **kwargs
     ) -> dict[str, Any]:
-        """Executa via MCP tool mobile_run_task.
+        """Executa task via REST API do ARTEMIS (/api/run).
 
-        NOTA: Em produção, isso seria uma chamada real ao MCP.
-        A estrutura de resposta esperada:
-        {
-            "success": bool,
-            "final_activity": str,
-            "checkpoints": [{"name": str, "passed": bool, "details": str}],
-            "raw_output": str,
-            "error": str | None
-        }
+        Fluxo:
+        1. POST /api/run com RunRequest
+        2. Poll GET /api/sessions/{session_id} até completar
+        3. Retorna resultado parseado
         """
-        # IMPORTANTE: Esta é a integração com o MCP tool mobile_run_task
-        # O tool mobile_run_task é fornecido pelo servidor ARTEMIS MCP
-        # Exemplo de chamada real:
-        #
-        # from mcp__artemis__mobile_run_task import mobile_run_task
-        # result = mobile_run_task(
-        #     task=task,
-        #     mode=mode,
-        #     device_serial=device_serial,
-        #     timeout=timeout,
-        #     verification_level=verification_level,
-        #     **kwargs
-        # )
-        #
-        # return result
-
-        # PLACEHOLDER: Simula resposta para desenvolvimento
-        # Em produção, remover este bloco e usar chamada MCP real
-        return self._mock_mcp_response(mode, trace_id)
-
-    def _mock_mcp_response(self, mode: str, trace_id: str) -> dict[str, Any]:
-        """Mock response para desenvolvimento/teste sem device real."""
-        import random
-
-        # Simula sucesso/falha aleatória para teste
-        success = random.random() > 0.1  # 90% sucesso
-
-        if mode == "pro":
-            checkpoints = [
-                {"name": "Tela login carregada", "passed": True, "details": "MainSplitActivity visível"},
-                {"name": "CPF digitado", "passed": True, "details": "Formato aplicado"},
-                {"name": "Senha digitada", "passed": True, "details": "Mascarada"},
-                {"name": "Botão ENTRAR clicado", "passed": True, "details": "Transição iniciada"},
-                {"name": "Home carregada", "passed": success, "details": "HomeActivity + saldo visível"},
-            ]
-        else:
-            checkpoints = []
-
-        return {
-            "success": success,
-            "final_activity": ".HomeActivity" if success else ".MainSplitActivity",
-            "checkpoints": checkpoints,
-            "raw_output": f"Mock ARTEMIS {mode} execution for {trace_id}",
-            "error": None if success else "Mock error: simulated failure",
+        # 1. Inicia task via POST /api/run
+        # API espera 'goal' ou 'goals' list
+        run_request = {
+            "goal": task,
+            "mode": mode,
+            "device_serial": device_serial,
+            "timeout": timeout,
+            "verification_level": verification_level,
+            **kwargs
         }
+
+        response = requests.post(
+            f"{self.base_url}/api/run",
+            json=run_request,
+            timeout=30  # Timeout para criar a sessão
+        )
+        response.raise_for_status()
+        run_response = response.json()
+
+        # API retorna session_id dentro de tasks[0]
+        tasks = run_response.get("tasks", [])
+        if not tasks:
+            raise RuntimeError(f"API não retornou tasks: {run_response}")
+
+        session_id = tasks[0].get("session_id")
+        queue_ticket = tasks[0].get("queue_ticket")
+
+        if not session_id:
+            raise RuntimeError(f"API não retornou session_id: {run_response}")
+
+        print(f"ARTEMIS task iniciada: session_id={session_id}, queue_ticket={queue_ticket}")
+
+        # 2. Poll para resultado
+        return self._poll_session_result(session_id, timeout)
+
+    def _poll_session_result(self, session_id: str, timeout: int) -> dict[str, Any]:
+        """Faz polling do resultado da sessão até completar."""
+        start_time = time.time()
+        poll_interval = 2  # segundos
+
+        while time.time() - start_time < timeout:
+            try:
+                response = requests.get(
+                    f"{self.base_url}/api/sessions/{session_id}",
+                    timeout=10
+                )
+                response.raise_for_status()
+                session_data = response.json()
+
+                status = session_data.get("status", "unknown")
+                print(f"  Sessao {session_id}: status={status}")
+
+                if status in ("completed", "failed"):
+                    # Task terminou - buscar steps para extrair resultado
+                    return self._fetch_and_parse_result(session_id, status)
+                elif status in ("running", "pending", "queued"):
+                    # Ainda executando - continua polling
+                    time.sleep(poll_interval)
+                    continue
+                else:
+                    # Status desconhecido - continua polling
+                    time.sleep(poll_interval)
+                    continue
+
+            except requests.RequestException as e:
+                print(f"  Erro ao consultar sessao: {e}")
+                time.sleep(poll_interval)
+
+        # Timeout
+        return {
+            "success": False,
+            "final_activity": "timeout",
+            "checkpoints": [],
+            "raw_output": "",
+            "error": f"Timeout após {timeout}s aguardando sessão {session_id}"
+        }
+
+    def _fetch_and_parse_result(self, session_id: str, status: str) -> dict[str, Any]:
+        """Busca steps da sessão e extrai resultado final."""
+        try:
+            response = requests.get(
+                f"{self.base_url}/api/sessions/{session_id}/steps",
+                timeout=10
+            )
+            response.raise_for_status()
+            steps = response.json()
+        except Exception as e:
+            return {
+                "success": False,
+                "final_activity": "error",
+                "checkpoints": [],
+                "raw_output": "",
+                "error": f"Erro ao buscar steps: {e}"
+            }
+
+        # Procura o último step com report_task_status
+        for step in reversed(steps):
+            action = step.get("action_taken") or {}
+            if action.get("action") == "report_task_status":
+                args = action.get("args", {})
+                task_status = args.get("status", "failed")
+                explanation = args.get("explanation", "")
+
+                # Extrai checkpoints dos steps anteriores (se houver)
+                checkpoints = self._extract_checkpoints(steps)
+
+                return {
+                    "success": task_status == "completed",
+                    "final_activity": self._extract_final_activity(steps),
+                    "checkpoints": checkpoints,
+                    "raw_output": explanation,
+                    "error": None if task_status == "completed" else explanation
+                }
+
+        # Fallback: se não achou report_task_status
+        checkpoints = self._extract_checkpoints(steps)
+        return {
+            "success": status == "completed",
+            "final_activity": self._extract_final_activity(steps),
+            "checkpoints": checkpoints,
+            "raw_output": str(steps[-1]) if steps else "",
+            "error": None if status == "completed" else "Task falhou sem report_task_status"
+        }
+
+    def _extract_checkpoints(self, steps: list) -> list[dict]:
+        """Extrai checkpoints dos steps (para modo Pro)."""
+        checkpoints = []
+        for step in steps:
+            # Verifica se step tem checkpoint info
+            action = step.get("action_taken") or {}
+            args = action.get("args", {})
+            if "checkpoint" in str(action).lower() or "verify" in str(action).lower():
+                checkpoints.append({
+                    "name": args.get("target_description", "Checkpoint"),
+                    "passed": step.get("generic_tools", [{}])[0].get("status") == "success",
+                    "details": args.get("explanation", "")
+                })
+        return checkpoints
+
+    def _extract_final_activity(self, steps: list) -> str:
+        """Extrai activity final dos steps."""
+        for step in reversed(steps):
+            action = step.get("action_taken") or {}
+            args = action.get("args", {})
+            # Procura por activity nos bounds ou target_description
+            target_desc = args.get("target_description", "")
+            if "home" in target_desc.lower() or "main" in target_desc.lower():
+                return "HomeActivity"
+            if "login" in target_desc.lower() or "split" in target_desc.lower():
+                return "MainSplitActivity"
+        return "unknown"
 
     # ---------------------------------------------------------------------
     # COLETA DE EVIDÊNCIAS
@@ -302,12 +407,11 @@ class ArtemisRunner:
     def _collect_screenshots(self, trace_id: str) -> list[Path]:
         """Coleta screenshots do trace ARTEMIS.
 
-        Tenta baixar via MCP tool mobile_inspect_trace ou mobile_get_device_state.
-        Fallback: screenshot direto via UIAutomator2 se device acessível.
+        Tenta baixar via API de sessões. Fallback: screenshot direto via UIAutomator2.
         """
         screenshots = []
 
-        # 1. Tenta via trace ARTEMIS (mobile_inspect_trace)
+        # 1. Tenta via trace ARTEMIS (endpoint de steps/screenshots)
         trace_screenshots = self._get_trace_screenshots(trace_id)
         screenshots.extend(trace_screenshots)
 
@@ -327,17 +431,16 @@ class ArtemisRunner:
         return screenshots
 
     def _get_trace_screenshots(self, trace_id: str) -> list[Path]:
-        """Baixa screenshots do trace via MCP mobile_inspect_trace.
+        """Baixa screenshots do trace via API de sessões.
 
-        Placeholder para integração real com MCP.
+        Placeholder para integração real com endpoints de screenshots.
         """
-        # Integração real:
-        # from mcp__artemis__mobile_inspect_trace import mobile_inspect_trace
-        # trace = mobile_inspect_trace(trace_id=trace_id)
-        # for step in trace.steps:
-        #     if step.screenshot:
-        #         path = paths.screenshots / f"{trace_id}_step_{step.index}.png"
-        #         path.write_bytes(step.screenshot)
+        # Integração real quando endpoints estiverem disponíveis:
+        # response = requests.get(f"{self.base_url}/api/sessions/{trace_id}/steps")
+        # for step in response.json().get("steps", []):
+        #     if step.get("screenshot"):
+        #         path = paths.screenshots / f"{trace_id}_step_{step['index']}.png"
+        #         path.write_bytes(step["screenshot"])
         #         screenshots.append(path)
 
         return []
@@ -362,7 +465,7 @@ class ArtemisRunner:
         for f in self.output_dir.glob(f"*{trace_id}*.json"):
             if f.name.startswith("result_"):
                 data = json.loads(f.read_text())
-                # Reconstroi objetos
+                # Reconstrói objetos
                 checkpoints = [CheckpointResult(**cp) for cp in data.get("checkpoints", [])]
                 data["checkpoints"] = checkpoints
                 data["screenshots"] = [Path(p) for p in data.get("screenshots", [])]

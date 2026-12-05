@@ -39,27 +39,30 @@ from utils.wait_helpers import DefaultTimeouts
 # =========================================================================
 
 @pytest.fixture(scope="session")
-def driver() -> Generator[u2.Device, None, None]:
+def driver(device_serial: str) -> Generator[u2.Device, None, None]:
     """Device UIAutomator2 conectado (session scope).
 
-    Conecta uma vez por sessão de teste. Usa device.serial do config.
+    Conecta uma vez por sessão de teste. Usa device_serial do pytest fixture.
     Valida ambiente antes de conectar.
     """
-    # Valida ambiente (ADB, device, app instalado)
-    env_check = validate_environment()
-    if not env_check["valid"]:
-        pytest.skip(f"Ambiente inválido: {env_check['issues']}")
+    # Valida ambiente (ADB, device, app instalado) - usa serial do pytest
+    import subprocess
+    try:
+        result = subprocess.run(
+            ["adb", "-s", device_serial, "shell", "pm", "list", "packages", app.package],
+            capture_output=True, text=True, timeout=10
+        )
+        if app.package not in result.stdout:
+            pytest.skip(f"App {app.package} não instalado no device {device_serial}")
+    except Exception as e:
+        pytest.skip(f"Não foi possível verificar app no device: {e}")
 
     # Conecta ao device
-    d = u2.connect(device.serial)
+    d = u2.connect(device_serial)
 
     # Verifica conexão
     info = d.info
-    assert info, f"Não conectou no device {device.serial}"
-
-    # Garante app instalado
-    if not d.app_info(app.package):
-        pytest.skip(f"App {app.package} não instalado no device")
+    assert info, f"Não conectou no device {device_serial}"
 
     # Info do device no log
     print(f"\n📱 Device conectado: {get_device_info()}")
@@ -159,12 +162,53 @@ def logged_in_home(login_screen: LoginScreen) -> Generator[HomeScreen, None, Non
 
     Faz login via Screen Object e retorna HomeScreen pronta para uso.
     Cleanup: faz logout ao final.
-    """
-    home = login_screen.login_with_credentials(VALID_USER)
-    home.assert_is_displayed()
-    home.assert_balance_visible(EXPECTED.balance_amount)
 
-    yield home
+    Inclui retry logic para lidar com instabilidade de device/conexão.
+    """
+    max_retries = 3
+    last_error = None
+
+    for attempt in range(max_retries):
+        try:
+            home = login_screen.login_with_credentials(VALID_USER)
+
+            # Aguarda elementos-chave da home com timeout maior e retry
+            # O balance_amount pode demorar para aparecer após login
+            from screens.elements import home as home_elements
+            from utils.wait_helpers import DefaultTimeouts, wait_for_element
+
+            # Aguarda balance_amount explicitamente (pode demorar após transição)
+            wait_for_element(
+                login_screen.driver,
+                login_screen.driver(resourceId=home_elements.balance_amount),
+                DefaultTimeouts.ACTIVITY_TRANSITION * 2  # 10s ao invés de 5s
+            )
+
+            home.assert_is_displayed()
+            home.assert_balance_visible(EXPECTED.balance_amount)
+
+            yield home
+            return  # Sucesso - sai da função
+
+        except Exception as e:
+            last_error = e
+            print(f"\n⚠️ Tentativa {attempt + 1}/{max_retries} falhou no logged_in_home: {e}")
+            if attempt < max_retries - 1:
+                # Tenta recuperar: reinicia app
+                try:
+                    login_screen.driver.app_stop(app.package)
+                    time.sleep(2)
+                    login_screen.driver.app_start(app.package, activity=app.login_activity)
+                    time.sleep(3)
+                    # Re-verifica tela de login
+                    login_screen.ensure_login_screen(app.login_activity)
+                    login_screen.assert_is_displayed()
+                except Exception as recovery_error:
+                    print(f"  Recuperação falhou: {recovery_error}")
+            time.sleep(2)
+
+    # Se chegou aqui, todas tentativas falharam
+    pytest.fail(f"logged_in_home falhou após {max_retries} tentativas: {last_error}")
 
     # Cleanup: logout para deixar estado limpo
     try:

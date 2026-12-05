@@ -24,7 +24,7 @@ from screens import HomeScreen, LoginScreen
 class TestLoginValido:
     """Happy path: login válido navega para Home."""
 
-    @pytest.mark.ui
+    @pytest.mark.smoke
     def test_login_valido_retorna_home(self, login_screen: LoginScreen):
         """Login com credenciais válidas retorna HomeScreen logada."""
         home = login_screen.login_with_credentials(VALID_USER)

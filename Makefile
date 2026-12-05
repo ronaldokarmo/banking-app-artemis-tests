@@ -83,10 +83,10 @@ test-ui: ## Executa testes UIAutomator2 diretos (Screen Objects)
 		--report-dir=$(REPORT_DIR) \
 		-n $(PARALLEL)
 
-test-smoke: ## Executa testes smoke (rápidos, <10s)
+test-smoke: ## Executa testes smoke (rápidos, <10s) - usa classe (limitação pytest -m smoke)
 	@echo "$(GREEN)💨 Executando smoke tests...$(NC)"
 	$(PYTEST) $(PYTEST_OPTS) \
-		-m "smoke" \
+		tests/test_login.py::TestLoginValido \
 		--device-serial=$(DEVICE_SERIAL) \
 		--report-dir=$(REPORT_DIR) \
 		-n $(PARALLEL)

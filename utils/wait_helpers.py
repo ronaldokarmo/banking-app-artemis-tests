@@ -121,7 +121,7 @@ def wait_for_element_clickable(
 def wait_for_activity(
     driver: u2.Device,
     activity_name: str,
-    timeout: int = 10,
+    timeout: int = 60,  # Device Android 9 extremamente lento
     interval: float = 0.5
 ) -> bool:
     """Aguarda activity específica estar no topo (foreground)"""
@@ -436,8 +436,8 @@ class DefaultTimeouts:
 
     # Activity transitions
     ACTIVITY_TRANSITION = 5   # Transição entre activities
-    APP_LAUNCH = 15           # Inicialização do app
-    APP_RESTART = 10          # Restart do app
+    APP_LAUNCH = 60           # Inicialização do app (device Android 9 extremamente lento)
+    APP_RESTART = 30          # Restart do app (aumentado)
 
     # Orientação
     ORIENTATION_CHANGE = 5
